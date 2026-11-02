@@ -113,6 +113,10 @@ dist
 # FuseBox cache
 .fusebox/
 
+backend/uploads/*
+!backend/uploads/.gitkeep
+backend/data/mongo/
+
 # DynamoDB Local files
 .dynamodb/
 

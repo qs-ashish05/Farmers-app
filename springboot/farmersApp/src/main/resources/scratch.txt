@@ -1,0 +1,36 @@
+docker commands that will be using in this project
+
+
+pg1
+to pull one instance of pg use
+
+docker run --name postgres-db \
+  -e POSTGRES_USER=admin \
+  -e POSTGRES_PASSWORD=admin123 \
+  -e POSTGRES_DB=mydatabase \
+  -p 5432:5432 \
+  -d postgres:latest
+
+
+to connect with databse use command -
+> docker exec -it postgres-db psql -U admin -d mydatabase
+
+
+
+command for mongodb
+
+docker run --name mongodb-server \
+  -e MONGO_INITDB_ROOT_USERNAME=admin \
+  -e MONGO_INITDB_ROOT_PASSWORD=admin123 \
+  -p 27017:27017 \
+  -d mongo:latest
+
+
+
+--------------------------
+in this project i am using two database
+one is by name pg1 in which i have planned to store the temporray data for the request
+
+after verification i will save this data into my master database which is second instance of the datbase pg2
+
+

@@ -1,19 +1,23 @@
 package com.example.farmersApp.models;
 
-import jakarta.persistence.Entity;
-import jakarta.persistence.Table;
+import jakarta.persistence.*;
 import lombok.*;
 
 @Entity
-@Table
+@Table(name = "registration")
 @Getter
 @Setter
 @NoArgsConstructor
 @AllArgsConstructor
 @Builder
-public class RegistrationRequest {
+public class Registration {
 
+    @Id
+    @Column(nullable = false)
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long requesId;
+
+    private String role;  // from the drop down enum
 
     private String firstName;
     private String LastName;
@@ -32,6 +36,8 @@ public class RegistrationRequest {
 
     // Contact info
     private String phoneNumber;
+
+    @Column(unique = true)
     private String emailId;
 
     //Bank details

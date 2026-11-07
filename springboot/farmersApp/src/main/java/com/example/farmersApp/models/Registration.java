@@ -1,5 +1,6 @@
 package com.example.farmersApp.models;
 
+import com.example.farmersApp.enums.VerificationStatus;
 import jakarta.persistence.*;
 import lombok.*;
 
@@ -45,6 +46,9 @@ public class Registration {
     private String ifscCode;
 //    private String bankDocument;
 
-
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false)
+    @Builder.Default
+    private VerificationStatus verificationStatus = VerificationStatus.PENDING;
 
 }

@@ -1,4 +1,4 @@
-package com.example.farmersApp.entity;
+package com.example.farmersApp.enums;
 
 public enum Roles {
     FARMER,

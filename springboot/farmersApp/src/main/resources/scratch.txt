@@ -34,3 +34,7 @@ one is by name pg1 in which i have planned to store the temporray data for the r
 after verification i will save this data into my master database which is second instance of the datbase pg2
 
 
+
+we can use one of the following for the Otp service
+- jio Cx (need to talk with abhi for this)
+- AWS simple notificaton service (check the costing)

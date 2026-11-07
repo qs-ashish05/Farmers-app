@@ -47,7 +47,6 @@ public class RegistartionRequest {
                 .State(this.State)
                 .City(this.City)
                 .Pincode(this.Pincode)
-                .phoneNumber(this.phoneNumber)
                 .emailId(this.emailId)
                 .accountNumber(this.accountNumber)
                 .ifscCode(this.ifscCode)

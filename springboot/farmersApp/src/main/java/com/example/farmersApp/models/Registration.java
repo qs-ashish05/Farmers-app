@@ -24,7 +24,7 @@ public class Registration {
     private String LastName;
 
     private String panNumber;
-//    private String panDocument;
+    private String panDocumentId; // MongoDB document ID for PAN PDF
 
 
     // address data
@@ -44,11 +44,14 @@ public class Registration {
     //Bank details
     private String accountNumber;
     private String ifscCode;
-//    private String bankDocument;
+    private String bankDocumentId; // MongoDB document ID for bank PDF
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
     @Builder.Default
     private VerificationStatus verificationStatus = VerificationStatus.PENDING;
+
+    @Column(length = 1000)
+    private String remarks;
 
 }

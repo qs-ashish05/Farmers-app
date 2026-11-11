@@ -38,3 +38,20 @@ after verification i will save this data into my master database which is second
 we can use one of the following for the Otp service
 - jio Cx (need to talk with abhi for this)
 - AWS simple notificaton service (check the costing)
+
+
+
+Postgres configurations of the master database
+
+
+docker run --name masterDb \
+  -e POSTGRES_USER=admin \
+  -e POSTGRES_PASSWORD=admin1234 \
+  -e POSTGRES_DB=masterDb \
+  -p 5433:5432 \
+  -d postgres:latest
+
+
+port forwarding syntax -
+[Host Port] : [Container Port]
+

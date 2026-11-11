@@ -19,10 +19,13 @@ to connect with databse use command -
 
 command for mongodb
 
+docker volume create mongodb-data
+
 docker run --name mongodb-server \
   -e MONGO_INITDB_ROOT_USERNAME=admin \
   -e MONGO_INITDB_ROOT_PASSWORD=admin123 \
   -p 27017:27017 \
+  -v mongodb-data:/data/db \
   -d mongo:latest
 
 
@@ -38,7 +41,6 @@ after verification i will save this data into my master database which is second
 we can use one of the following for the Otp service
 - jio Cx (need to talk with abhi for this)
 - AWS simple notificaton service (check the costing)
-
 
 
 Postgres configurations of the master database

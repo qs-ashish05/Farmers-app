@@ -1,0 +1,225 @@
+i dont wants to create a new table
+for everyone like
+farmers, users and Admin store theire login credentials data into one single table along with one more column of role
+
+
+implement the scenario
+1. when user send his request for registartion on the api /api/v1/request
+2. when user verify his request by entering the OTP on end point /api/v1/verify-otp
+
+After this the data is going to store on the postgress instance - jdbc:postgresql://localhost:5432/pg1
+
+and the request id is generated
+Now i wants to do the following that admin first log in into the system and after that only he should be able to approve or reject the request ids by accepting the request id and decision the dto for request approve or reject should look likes
+
+{
+    "req_id"": "<Some Long value>",
+    "status": <Either approved or rejected >  // refeer the enums/VerificationStatus.java file for the same
+    "remarks": <Some remakrs text >
+}
+
+
+If the admin has rejected the request id then do nothing just save that status into the database and i will leteter on write a code that will send notification to user
+
+
+if the admin has approved the request id then save the data into database
+- jdbc:postgresql://localhost:5432/masterDb
+running on port 5433
+username: admin
+password:amin1234
+pguser: masterDb
+
+
+in that database please use the optimise way of storing the data and do not dump all data into one single table
+
+below is the sample schema i have designed
+
+Roles [enum]{
+  ADMIN
+  FARMER
+  USER
+  DELIVERY
+}
+
+Registration {
+  requestId string pk
+  role string enum
+  status enum (A, R, P)
+  userId string fk
+  documentNumber string fk
+  addressNumber string fk
+}
+
+DmsDocument {
+  documentNumber string pk
+  panDoc string
+  bankDoc string
+}
+
+Address {
+  addressNumber string pk
+  line1 string
+  line2 string
+  state string
+  city string
+  pincode string
+}
+
+BankDetails {
+  bankNumber string pk
+  accountNumber string
+  ifscCode string
+  bankDoc string
+}
+
+ContactDetails {
+  userId string pk
+  emailId string
+  phoneNumber string
+}
+
+User [icon: user, color: blue] {
+  userId string pk
+  Role enum role
+  panNumber string
+  hashedPassword string
+  documentNumber string fk
+  addressNumber string fk
+  bankNumber string fk
+  isActive booelan
+}
+
+
+
+Product[icon: box, color: green]{
+  productId Integer pk
+  addedBy String
+  productName String
+  productDescription List
+  price decimal
+  stockQuantity Integer
+  Images List
+}
+
+
+Order[icon: shopping-cart, color: red]{
+  OrderId Integer pk
+  productIds List
+  Order_by string
+  ShipingId string pk
+}
+
+Shiping[icon: truck, color: yellow]{
+  ShipingId Integer pk
+  DeliveryAddress String
+  PickUpAddress String
+
+}
+
+
+
+Registration.userId > User.userId
+Registration.documentNumber > DmsDocument.documentNumber
+Registration.addressNumber > Address.addressNumber
+User.addressNumber > Address.addressNumber
+User.documentNumber > DmsDocument.documentNumber
+User.bankNumber > BankDetails.bankNumber
+BankDetails.bankDoc > DmsDocument.bankDoc
+ContactDetails.userId - User.userId
+Product.addedBy - User.userId
+Order.Order_by > User.userId
+Order.ShipingId - Shiping.ShipingId
+
+
+Along side this since that request id is approved corresponding to that generate a unique user id in Long format of 6 digitis and some random password store that into one single table of userCredentials (same table in which we have stored the userid and passowrd of admin )
+
+for this make use of masterDb.
+
+--
+
+Req --> pg1 --> afeter approval master data table
+if the request id is approved then this will be moved to master data table registration and
+
+-----------==========--------------
+make the PAN number unique like for one PAN there should be only one registartion is allowed until admin is doing some action
+if admin rejects the request then we will allow farmer to do new registartion using the same pan
+if the admin approves the request then we will not allow registartion with the same pan ever
+
+suppose for the PAN CLRPJ7239N user has initiated the request but that has not been either apporved or rejected by the admin (i,e, that request is in pending state) then if user wants to do the registartion using Same PAN then we will through an response with msg as
+
+{
+    "message": "PAN already exists"
+}
+
+aslo make a api where admin can view all the pending request
+make an api where i can get the sttaus of my request using PAN number
+
+for this you need to make changes in src/main/java/com/example/farmersApp/controllers/RequestController.java file
+
+
+
+---- TODO: Email and mobile phone based notification implementation
+
+
+
+
+
+-- TODO: front ends start
+
+For this backend service give me an very minimalstic UI based on React for testing
+
+1. At the home page in the center i want three buttons oen with new registartion and other with Log in and third one to check registration status
+2. If user clicks on new registartion then open a form and asks for the basic details which are mentioned in the RegistartionRequest DTO.
+3. When user enters PAN at that time only hit the PAN status api and check for if this PAN already exisst in the db or not and based on that below this field only give the error that PAN already exists.
+4. otherwise if user fill all the details then show and UI showing that OTP verification and there put text like enter otp sent on ur mobile number
+5. after the OTP verification show the request id generated
+6. when user click on registration status btn on home screen they should be able to view the details of his registration requyest upon entering an PAN.
+admin login
+7. Admin should be able to log in and view all the request ids, users
+8. he should be able to search request by id and PAN
+9. when open an request should be able to view all the details entered by the user and at the bottom give him a textbox to write some remarks and two btns to update the status as  approve or reject
+
+
+below are some of the useful APIS that i have already build
+Submit the request details on API
+localhost:8080/api/v1/request
+
+verify otp at /api/v1/verify-otp
+get list of pending request at api/v1/request/pending
+request status using PAN number /api/v1/request/status/{panNumber}
+request status using reqid api/v1/request/{id}
+
+
+admin login
+/api/v1/admin/login
+request decisoon at - /api/v1/admin/requests/decision
+
+request pending at - /api/v1/admin/requests/pending
+
+
+
+================
+
+```
+docker run --name mongodb-server \
+  -e MONGO_INITDB_ROOT_USERNAME=admin \
+  -e MONGO_INITDB_ROOT_PASSWORD=admin123 \
+  -p 27017:27017 \
+  -v mongodb-data:/data/db \
+  -d mongo:latest
+```
+
+Using this command i have run the docker image for mongoDb
+
+i waint you to add following modifications in the project
+
+
+1. the second btn which is admin log in make it like generic login page so that anyone can log in from the function
+
+2. when i submit the request for the registration at that time ask me for the pdf of PAN at the same page where PAN is being asked
+3. ask me for the pdf doc of bank documnet
+
+
+store these documents into  the mongodb and store there references in my pg1 and master data
+
+make sure the pdf documenst should not be more than 3 MB

@@ -1,14 +1,29 @@
 package com.example.farmersApp.services;
 
 import com.example.farmersApp.enums.VerificationStatus;
+import com.example.farmersApp.master.repositories.AppUserRepository;
 import com.example.farmersApp.models.Registration;
 import com.example.farmersApp.repositories.RequestRepository;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.List;
+import java.util.Optional;
+
 @Service
 public class RequestService {
+
+    private static final List<VerificationStatus> BLOCKING_PAN_STATUSES = List.of(
+            VerificationStatus.PENDING,
+            VerificationStatus.VERIFIED,
+            VerificationStatus.APPROVED
+    );
+
+    private static final List<VerificationStatus> PENDING_REQUEST_STATUSES = List.of(
+            VerificationStatus.PENDING,
+            VerificationStatus.VERIFIED
+    );
 
     @Autowired
     private RequestRepository requestRepository;
@@ -16,8 +31,23 @@ public class RequestService {
     @Autowired
     private OtpService otpService;
 
-    @Transactional
+    @Autowired
+    private AppUserRepository appUserRepository;
+
+    public boolean isPanBlocked(String panNumber) {
+        String normalizedPan = normalizePan(panNumber);
+        if (normalizedPan == null) {
+            return false;
+        }
+        if (requestRepository.existsByPanNumberIgnoreCaseAndVerificationStatusIn(normalizedPan, BLOCKING_PAN_STATUSES)) {
+            return true;
+        }
+        return appUserRepository.existsByPanNumberIgnoreCase(normalizedPan);
+    }
+
+    @Transactional(transactionManager = "pg1TransactionManager")
     public Registration saveRegistrationWithOtp(Registration registration, String phoneNumber) {
+        registration.setPanNumber(normalizePan(registration.getPanNumber()));
         Registration savedRegistration = requestRepository.save(registration);
 
         String otp = otpService.generateOtp();
@@ -27,7 +57,7 @@ public class RequestService {
         return savedRegistration;
     }
 
-    @Transactional
+    @Transactional(transactionManager = "pg1TransactionManager")
     public Registration processVerifiedRequest(Long requestId) {
         Registration registration = requestRepository.findById(requestId)
                 .orElseThrow(() -> new RuntimeException("Registration not found with id: " + requestId));
@@ -44,7 +74,7 @@ public class RequestService {
         return updatedRegistration;
     }
 
-    @Transactional
+    @Transactional(transactionManager = "pg1TransactionManager")
     public void markRequestAsFailed(Long requestId) {
         Registration registration = requestRepository.findById(requestId)
                 .orElseThrow(() -> new RuntimeException("Registration not found with id: " + requestId));
@@ -66,11 +96,30 @@ public class RequestService {
                 .orElseThrow(() -> new RuntimeException("Registration not found with id: " + id));
     }
 
-    public java.util.List<Registration> getAllRegistrations() {
+    public List<Registration> getAllRegistrations() {
         return requestRepository.findAll();
+    }
+
+    public List<Registration> getPendingRequests() {
+        return requestRepository.findByVerificationStatusIn(PENDING_REQUEST_STATUSES);
+    }
+
+    public Optional<Registration> getLatestRequestByPan(String panNumber) {
+        String normalizedPan = normalizePan(panNumber);
+        if (normalizedPan == null) {
+            return Optional.empty();
+        }
+        return requestRepository.findFirstByPanNumberIgnoreCaseOrderByRequesIdDesc(normalizedPan);
     }
 
     public void deleteRegistration(Long id) {
         requestRepository.deleteById(id);
+    }
+
+    public static String normalizePan(String panNumber) {
+        if (panNumber == null || panNumber.isBlank()) {
+            return null;
+        }
+        return panNumber.trim().toUpperCase();
     }
 }

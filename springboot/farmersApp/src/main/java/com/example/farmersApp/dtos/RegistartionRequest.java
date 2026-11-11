@@ -16,7 +16,7 @@ public class RegistartionRequest {
     private String LastName;
 
     private String panNumber;
-//    private String panDocument;
+    private String panDocumentId; // MongoDB document ID for PAN PDF
 
 
     // address data
@@ -34,7 +34,7 @@ public class RegistartionRequest {
     //Bank details
     private String accountNumber;
     private String ifscCode;
-//    private String bankDocument;
+    private String bankDocumentId; // MongoDB document ID for bank PDF
 
     public Registration to(){
         return Registration.builder()
@@ -42,6 +42,7 @@ public class RegistartionRequest {
                 .firstName(this.firstName)
                 .LastName(this.LastName)
                 .panNumber(this.panNumber)
+                .panDocumentId(this.panDocumentId)
                 .adrcLine1(this.adrcLine1)
                 .adrcLine2(this.adrcLine2)
                 .State(this.State)
@@ -51,6 +52,7 @@ public class RegistartionRequest {
                 .emailId(this.emailId)
                 .accountNumber(this.accountNumber)
                 .ifscCode(this.ifscCode)
+                .bankDocumentId(this.bankDocumentId)
                 .build();
     }
 }

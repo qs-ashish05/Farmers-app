@@ -3,13 +3,16 @@ package com.example.farmersApp.controllers;
 import com.example.farmersApp.dtos.OtpVerificationRequest;
 import com.example.farmersApp.dtos.RegistartionRequest;
 import com.example.farmersApp.dtos.RegistrationResponse;
+import com.example.farmersApp.dtos.RequestStatusResponse;
 import com.example.farmersApp.models.Registration;
+import com.example.farmersApp.services.DocumentService;
 import com.example.farmersApp.services.OtpService;
 import com.example.farmersApp.services.RequestService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 
 import java.util.HashMap;
 import java.util.List;
@@ -25,8 +28,15 @@ public class RequestController {
     @Autowired
     private OtpService otpService;
 
-    @PostMapping("/request")
-    public ResponseEntity<RegistrationResponse> addRequest(@RequestBody RegistartionRequest registartionRequest) {
+    @Autowired
+    private DocumentService documentService;
+
+    @PostMapping(value = "/request", consumes = {"multipart/form-data"})
+    public ResponseEntity<RegistrationResponse> addRequest(
+            @RequestPart("registration") RegistartionRequest registartionRequest,
+            @RequestPart(value = "panDocument", required = false) MultipartFile panDocument,
+            @RequestPart(value = "bankDocument", required = false) MultipartFile bankDocument) {
+
         if (registartionRequest.getPhoneNumber() == null || registartionRequest.getPhoneNumber().isEmpty()) {
             return new ResponseEntity<>(
                     RegistrationResponse.builder()
@@ -36,10 +46,66 @@ public class RequestController {
             );
         }
 
+        if (registartionRequest.getPanNumber() == null || registartionRequest.getPanNumber().isBlank()) {
+            return new ResponseEntity<>(
+                    RegistrationResponse.builder()
+                            .message("PAN number is required.")
+                            .build(),
+                    HttpStatus.BAD_REQUEST
+            );
+        }
+
+        if (requestService.isPanBlocked(registartionRequest.getPanNumber())) {
+            return new ResponseEntity<>(
+                    RegistrationResponse.builder()
+                            .message("PAN already exists")
+                            .build(),
+                    HttpStatus.CONFLICT
+            );
+        }
+
+        // Save PAN document to MongoDB if provided
+        if (panDocument != null && !panDocument.isEmpty()) {
+            try {
+                String panDocId = documentService.saveDocument(panDocument, "temp", "PAN");
+                registartionRequest.setPanDocumentId(panDocId);
+            } catch (IllegalArgumentException e) {
+                return new ResponseEntity<>(
+                        RegistrationResponse.builder()
+                                .message("PAN document error: " + e.getMessage())
+                                .build(),
+                        HttpStatus.BAD_REQUEST
+                );
+            }
+        }
+
+        // Save bank document to MongoDB if provided
+        if (bankDocument != null && !bankDocument.isEmpty()) {
+            try {
+                String bankDocId = documentService.saveDocument(bankDocument, "temp", "BANK");
+                registartionRequest.setBankDocumentId(bankDocId);
+            } catch (IllegalArgumentException e) {
+                return new ResponseEntity<>(
+                        RegistrationResponse.builder()
+                                .message("Bank document error: " + e.getMessage())
+                                .build(),
+                        HttpStatus.BAD_REQUEST
+                );
+            }
+        }
+
         Registration regReq = registartionRequest.to();
         String phoneNumber = registartionRequest.getPhoneNumber();
 
         Registration savedRegistration = requestService.saveRegistrationWithOtp(regReq, phoneNumber);
+
+        // Update document references in MongoDB with the actual request ID
+        if (registartionRequest.getPanDocumentId() != null) {
+            documentService.updateDocumentRequestId(registartionRequest.getPanDocumentId(), String.valueOf(savedRegistration.getRequesId()));
+        }
+        if (registartionRequest.getBankDocumentId() != null) {
+            documentService.updateDocumentRequestId(registartionRequest.getBankDocumentId(), String.valueOf(savedRegistration.getRequesId()));
+        }
 
         RegistrationResponse response = RegistrationResponse.builder()
                 .requestId(savedRegistration.getRequesId())
@@ -79,6 +145,33 @@ public class RequestController {
         response.put("message", "OTP verified successfully. Request has been processed.");
         response.put("registration", processedRegistration);
         return new ResponseEntity<>(response, HttpStatus.OK);
+    }
+
+    @GetMapping("/request/pending")
+    public ResponseEntity<List<Registration>> getPendingRequests() {
+        return new ResponseEntity<>(requestService.getPendingRequests(), HttpStatus.OK);
+    }
+
+    @GetMapping("/request/status/{panNumber}")
+    public ResponseEntity<RequestStatusResponse> getRequestStatusByPan(@PathVariable String panNumber) {
+        return requestService.getLatestRequestByPan(panNumber)
+                .map(registration -> new ResponseEntity<>(
+                        RequestStatusResponse.builder()
+                                .requestId(registration.getRequesId())
+                                .panNumber(registration.getPanNumber())
+                                .status(registration.getVerificationStatus())
+                                .remarks(registration.getRemarks())
+                                .message("Request found.")
+                                .build(),
+                        HttpStatus.OK
+                ))
+                .orElseGet(() -> new ResponseEntity<>(
+                        RequestStatusResponse.builder()
+                                .panNumber(RequestService.normalizePan(panNumber))
+                                .message("No request found for the given PAN.")
+                                .build(),
+                        HttpStatus.NOT_FOUND
+                ));
     }
 
     @GetMapping("/request/{id}")

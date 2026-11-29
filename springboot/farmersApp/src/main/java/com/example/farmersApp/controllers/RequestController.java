@@ -13,6 +13,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
+import software.amazon.awssdk.core.exception.SdkException;
 
 import java.util.HashMap;
 import java.util.List;
@@ -41,6 +42,15 @@ public class RequestController {
             return new ResponseEntity<>(
                     RegistrationResponse.builder()
                             .message("Phone number is required for OTP verification.")
+                            .build(),
+                    HttpStatus.BAD_REQUEST
+            );
+        }
+
+        if (!otpService.isPhoneNumberValidForSms(registartionRequest.getPhoneNumber())) {
+            return new ResponseEntity<>(
+                    RegistrationResponse.builder()
+                            .message("Phone number must be in E.164 format when SMS delivery is enabled.")
                             .build(),
                     HttpStatus.BAD_REQUEST
             );
@@ -107,9 +117,23 @@ public class RequestController {
             documentService.updateDocumentRequestId(registartionRequest.getBankDocumentId(), String.valueOf(savedRegistration.getRequesId()));
         }
 
+        boolean otpSent;
+        try {
+            otpSent = otpService.sendOtp(savedRegistration.getRequesId());
+        } catch (SdkException e) {
+            return new ResponseEntity<>(
+                    RegistrationResponse.builder()
+                            .requestId(savedRegistration.getRequesId())
+                            .message("Request was saved, but AWS could not accept the OTP SMS. Please contact support.")
+                            .build(),
+                    HttpStatus.SERVICE_UNAVAILABLE
+            );
+        }
         RegistrationResponse response = RegistrationResponse.builder()
                 .requestId(savedRegistration.getRequesId())
-                .message("Request submitted successfully. OTP verification is pending. Please check the database for the generated OTP and verify using POST /api/v1/verify-otp.")
+                .message(otpSent
+                        ? "Request submitted successfully. OTP SMS submitted to AWS for delivery."
+                        : "Request submitted successfully. OTP was saved in the database; SMS delivery is disabled. Verify using POST /api/v1/verify-otp.")
                 .build();
 
         return new ResponseEntity<>(response, HttpStatus.CREATED);

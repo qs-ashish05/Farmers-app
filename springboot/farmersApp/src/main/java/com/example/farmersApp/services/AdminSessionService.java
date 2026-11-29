@@ -1,5 +1,6 @@
 package com.example.farmersApp.services;
 
+import com.example.farmersApp.enums.Roles;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
@@ -14,9 +15,9 @@ public class AdminSessionService {
 
     private final Map<String, SessionInfo> sessions = new ConcurrentHashMap<>();
 
-    public String createSession(String userId) {
+    public String createSession(String userId, Roles role) {
         String token = UUID.randomUUID().toString();
-        sessions.put(token, new SessionInfo(userId, LocalDateTime.now().plusHours(SESSION_HOURS)));
+        sessions.put(token, new SessionInfo(userId, role, LocalDateTime.now().plusHours(SESSION_HOURS)));
         return token;
     }
 
@@ -40,10 +41,15 @@ public class AdminSessionService {
         return info == null ? null : info.userId();
     }
 
+    public Roles getRole(String token) {
+        SessionInfo info = sessions.get(token);
+        return info == null ? null : info.role();
+    }
+
     public void invalidate(String token) {
         sessions.remove(token);
     }
 
-    private record SessionInfo(String userId, LocalDateTime expiresAt) {
+    private record SessionInfo(String userId, Roles role, LocalDateTime expiresAt) {
     }
 }

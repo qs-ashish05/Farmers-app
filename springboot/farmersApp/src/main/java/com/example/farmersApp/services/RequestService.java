@@ -51,7 +51,6 @@ public class RequestService {
         Registration savedRegistration = requestRepository.save(registration);
 
         String otp = otpService.generateOtp();
-        System.out.println("otp is - " + otp);
         otpService.saveOtp(savedRegistration.getRequesId(), phoneNumber, otp);
 
         return savedRegistration;

@@ -3,7 +3,6 @@ package com.example.farmersApp.config;
 import com.example.farmersApp.enums.Roles;
 import com.example.farmersApp.master.models.UserCredentials;
 import com.example.farmersApp.master.repositories.UserCredentialsRepository;
-import com.example.farmersApp.utils.PasswordUtil;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.ApplicationArguments;
@@ -29,7 +28,7 @@ public class AdminCredentialSeeder implements ApplicationRunner {
         if (!userCredentialsRepository.existsById(adminUserId)) {
             userCredentialsRepository.save(UserCredentials.builder()
                     .userId(adminUserId)
-                    .password(PasswordUtil.hash(adminPassword))
+                    .password(adminPassword)
                     .role(Roles.ADMIN)
                     .isActive(true)
                     .build());

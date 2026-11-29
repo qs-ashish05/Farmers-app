@@ -44,6 +44,7 @@ const Login = () => {
       if (data.success) {
         localStorage.setItem("token", data.token);
         localStorage.setItem("userRole", data.role || "");
+        localStorage.setItem("userId", data.userId || username.trim());
         if (data.role === "ADMIN") {
           navigate("/admin");
         } else {

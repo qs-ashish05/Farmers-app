@@ -19,6 +19,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -73,6 +74,35 @@ class ProductServiceTest {
         verify(mongoTemplate).save(imageCaptor.capture());
         assertEquals("tomato.jpg", imageCaptor.getValue().getOriginalFilename());
         assertEquals("image/jpeg", imageCaptor.getValue().getContentType());
+    }
+
+    @Test
+    void listsOnlyProductsReturnedForAuthenticatedOwner() {
+        LocalDateTime createdAt = LocalDateTime.now();
+        Product product = Product.builder()
+                .id(27L)
+                .ownerUserId("123456")
+                .name("Tomato")
+                .description("Fresh produce")
+                .category("Vegetables")
+                .price(new BigDecimal("20.00"))
+                .quantity(new BigDecimal("10.000"))
+                .unit("kg")
+                .imageId("mongo-image-1")
+                .createdAt(createdAt)
+                .updatedAt(createdAt)
+                .build();
+        when(productRepository.findAllByOwnerUserIdOrderByUpdatedAtDesc("123456"))
+                .thenReturn(List.of(product));
+
+        List<ProductResponse> products = productService.getProducts("123456");
+
+        assertEquals(1, products.size());
+        assertEquals(27L, products.get(0).productId());
+        assertEquals("123456", products.get(0).ownerUserId());
+        assertEquals("Tomato", products.get(0).name());
+        assertEquals("/api/v1/products/27/image", products.get(0).imageUrl());
+        verify(productRepository).findAllByOwnerUserIdOrderByUpdatedAtDesc("123456");
     }
 
     @Test

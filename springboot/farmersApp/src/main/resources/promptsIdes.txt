@@ -223,3 +223,12 @@ i waint you to add following modifications in the project
 store these documents into  the mongodb and store there references in my pg1 and master data
 
 make sure the pdf documenst should not be more than 3 MB
+
+
+
+
+-------==========----------============--------------================
+
+i wants to integrate the AWS SNS servcie to send the OTP on the users mobile number for that do the following
+1. in application.properties file make a flag variable which cane be set to true or false if it is false then do not use AWS service to send otp on mobile phone just simply do store the OTP in database but if flag is set to true then send OTP to the user mobile number
+For this to do what are the steps i need to peform on the AWS console give me step by step walk on that

@@ -1,5 +1,6 @@
 package com.example.farmersApp.config;
 
+import com.example.farmersApp.enums.Roles;
 import com.example.farmersApp.services.AdminSessionService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -25,15 +26,27 @@ public class AdminAuthInterceptor implements HandlerInterceptor {
         }
 
         if (!adminSessionService.isValid(token)) {
-            response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
-            response.setContentType(MediaType.APPLICATION_JSON_VALUE);
-            response.getWriter().write(
-                    "{\"success\":false,\"message\":\"Admin login required. Please POST /api/v1/admin/login first and pass Authorization: Bearer <token>.\"}"
-            );
-            return false;
+            return reject(response, HttpServletResponse.SC_UNAUTHORIZED, "Login required. Please authenticate and pass Authorization: Bearer <token>.");
+        }
+
+        Roles role = adminSessionService.getRole(token);
+        if (request.getRequestURI().startsWith("/api/v1/admin/") && role != Roles.ADMIN) {
+            return reject(response, HttpServletResponse.SC_FORBIDDEN, "Administrator access required.");
+        }
+        if (request.getRequestURI().startsWith("/api/v1/products")
+                && role != Roles.FARMER && role != Roles.USER) {
+            return reject(response, HttpServletResponse.SC_FORBIDDEN, "Farmer or user account required to manage products.");
         }
 
         request.setAttribute("adminUserId", adminSessionService.getUserId(token));
+        request.setAttribute("authenticatedUserId", adminSessionService.getUserId(token));
         return true;
+    }
+
+    private boolean reject(HttpServletResponse response, int status, String message) throws Exception {
+        response.setStatus(status);
+        response.setContentType(MediaType.APPLICATION_JSON_VALUE);
+        response.getWriter().write("{\"success\":false,\"message\":\"" + message + "\"}");
+        return false;
     }
 }

@@ -25,7 +25,7 @@ public class AppUser {
     private String panNumber;
 
     @Column(name = "hashed_password", nullable = false)
-    private String hashedPassword;
+    private String password;
 
     @Column(name = "document_number")
     private String documentNumber;

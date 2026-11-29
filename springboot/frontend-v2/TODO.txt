@@ -1,0 +1,1 @@
+1. if PAN 4th digit is p then 4th char of the PAN should match with the first char of its last name 

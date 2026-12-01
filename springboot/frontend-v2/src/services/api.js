@@ -61,6 +61,28 @@ export const login = async (username, password) => {
   return res.json();
 };
 
+export const getFarmerProfile = async () => {
+  const res = await fetch(`${BASE_URL}/auth/profile`, { headers: getAuthHeaders() });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(data.message || "Could not load your profile.");
+  }
+  return data;
+};
+
+export const changePassword = async (currentPassword, newPassword) => {
+  const res = await fetch(`${BASE_URL}/auth/password`, {
+    method: "PUT",
+    headers: getAuthHeaders(),
+    body: JSON.stringify({ currentPassword, newPassword }),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || !data.success) {
+    throw new Error(data.message || "Could not change your password.");
+  }
+  return data;
+};
+
 // Admin decision (approve/reject)
 export const adminDecision = async (reqId, status, remarks) => {
   const res = await fetch(`${BASE_URL}/admin/requests/decision`, {
@@ -86,6 +108,92 @@ export const downloadDocument = async (requestId, type) => {
   });
   if (!res.ok) {
     throw new Error("Document not found");
+  }
+  return res.blob();
+};
+
+// Create a product with its image
+export const createProduct = async (formData) => {
+  const token = localStorage.getItem("token") || localStorage.getItem("adminToken");
+  const headers = token ? { Authorization: `Bearer ${token}` } : {};
+  const res = await fetch(`${BASE_URL}/products`, {
+    method: "POST",
+    headers,
+    body: formData,
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(data.message || "Could not add the product.");
+  }
+  return data;
+};
+
+export const addProductImages = async (productId, images) => {
+  const token = localStorage.getItem("token") || localStorage.getItem("adminToken");
+  const headers = token ? { Authorization: `Bearer ${token}` } : {};
+  const formData = new FormData();
+  images.forEach((image) => formData.append("images", image));
+  const res = await fetch(`${BASE_URL}/products/${productId}/images`, {
+    method: "POST",
+    headers,
+    body: formData,
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(data.message || "Could not add product photos.");
+  }
+  return data;
+};
+
+// Get products owned by the authenticated farmer
+export const getProducts = async () => {
+  const res = await fetch(`${BASE_URL}/products`, {
+    headers: getAuthHeaders(),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(data.message || "Could not load your products.");
+  }
+  return data;
+};
+
+// Update a product and optionally replace its image
+export const updateProduct = async (productId, formData) => {
+  const token = localStorage.getItem("token") || localStorage.getItem("adminToken");
+  const headers = token ? { Authorization: `Bearer ${token}` } : {};
+  const res = await fetch(`${BASE_URL}/products/${productId}`, {
+    method: "PUT",
+    headers,
+    body: formData,
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(data.message || "Could not update the product.");
+  }
+  return data;
+};
+
+// Load a product image with the farmer's authorization token
+export const getProductImages = async (productId) => {
+  const res = await fetch(`${BASE_URL}/products/${productId}/images`, {
+    headers: getAuthHeaders(),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(data.message || "Could not load product photos.");
+  }
+  return data;
+};
+
+export const getProductImage = async (productId, imageId) => {
+  const token = localStorage.getItem("token") || localStorage.getItem("adminToken");
+  const headers = token ? { Authorization: `Bearer ${token}` } : {};
+  const imagePath = imageId
+    ? `/products/${productId}/images/${imageId}`
+    : `/products/${productId}/image`;
+  const res = await fetch(`${BASE_URL}${imagePath}`, { headers });
+  if (!res.ok) {
+    throw new Error("Could not load the product image.");
   }
   return res.blob();
 };

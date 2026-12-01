@@ -7,6 +7,9 @@ const VerifyOtp = () => {
   const location = useLocation();
   const requestId = location.state?.requestId;
   const phoneNumber = location.state?.phoneNumber;
+  const isSignup = location.state?.isSignup;
+  const signupUserId = location.state?.userId;
+  const temporaryPassword = location.state?.temporaryPassword;
 
   const [otp, setOtp] = useState("");
   const [error, setError] = useState("");
@@ -84,10 +87,18 @@ const VerifyOtp = () => {
         </form>
       ) : (
         <div className="success-box">
-          <h3>Registration Submitted!</h3>
+          <h3>{isSignup ? "User signup submitted" : "Registration Submitted!"}</h3>
           <p>Your Request ID is:</p>
           <p className="request-id">{verifiedRequestId}</p>
-          <p>Please save this ID to check your registration status later.</p>
+          {isSignup ? (
+            <>
+              <p>Your account must be approved by an administrator before you can log in.</p>
+              {signupUserId && <p><strong>Sign-in ID:</strong> {signupUserId}</p>}
+              {temporaryPassword && <p><strong>Temporary password:</strong> {temporaryPassword}</p>}
+            </>
+          ) : (
+            <p>Please save this ID to check your registration status later.</p>
+          )}
           <button onClick={() => navigate("/")} className="btn btn-primary">
             Go to Home
           </button>

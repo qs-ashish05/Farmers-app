@@ -8,6 +8,9 @@ const Home = () => {
         <Link to="/register" className="btn btn-primary">
           New Registration
         </Link>
+        <Link to="/signup" className="btn btn-secondary">
+          User Sign Up
+        </Link>
         <Link to="/login" className="btn btn-secondary">
           Login
         </Link>

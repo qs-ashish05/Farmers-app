@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { login } from "../services/api";
 
 const Login = () => {
@@ -113,6 +113,9 @@ const Login = () => {
           {loading ? "Logging in..." : "Login"}
         </button>
       </form>
+      <p className="login-signup-link">
+        New user? <Link to="/signup">Create an account</Link>
+      </p>
     </div>
   );
 };

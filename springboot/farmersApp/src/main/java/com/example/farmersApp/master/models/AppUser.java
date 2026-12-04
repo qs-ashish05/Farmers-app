@@ -24,6 +24,9 @@ public class AppUser {
     @Column(name = "pan_number")
     private String panNumber;
 
+    @Column(name = "full_name")
+    private String fullName;
+
     @Column(name = "hashed_password", nullable = false)
     private String password;
 
@@ -32,6 +35,10 @@ public class AppUser {
 
     @Column(name = "address_number")
     private String addressNumber;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "address_number", referencedColumnName = "address_number", insertable = false, updatable = false)
+    private Address address;
 
     @Column(name = "bank_number")
     private String bankNumber;

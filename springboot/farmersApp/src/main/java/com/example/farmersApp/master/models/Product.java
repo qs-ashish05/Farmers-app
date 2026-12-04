@@ -22,6 +22,10 @@ public class Product {
     @Column(name = "owner_user_id", nullable = false, length = 32)
     private String ownerUserId;
 
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "owner_user_id", referencedColumnName = "user_id", insertable = false, updatable = false)
+    private AppUser owner;
+
     @Column(name = "name", nullable = false, length = 120)
     private String name;
 
@@ -30,6 +34,9 @@ public class Product {
 
     @Column(name = "category", nullable = false, length = 100)
     private String category;
+
+    @Column(name = "product_type", length = 100)
+    private String productType;
 
     @Column(name = "price", nullable = false, precision = 12, scale = 2)
     private BigDecimal price;

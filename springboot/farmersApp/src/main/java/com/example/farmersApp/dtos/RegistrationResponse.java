@@ -13,4 +13,6 @@ public class RegistrationResponse {
 
     private Long requestId;
     private String message;
+    private String userId;
+    private String temporaryPassword;
 }

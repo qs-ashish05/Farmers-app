@@ -34,6 +34,29 @@ class AdminAuthInterceptorTest {
 
         assertTrue(interceptor.preHandle(request, response, new Object()));
         assertEquals("123456", request.getAttribute("authenticatedUserId"));
+        assertEquals(Roles.FARMER, request.getAttribute("authenticatedUserRole"));
+    }
+
+    @Test
+    void allowsAuthenticatedUserToAccessPasswordChangeRoute() throws Exception {
+        MockHttpServletRequest request = authorizedRequest("/api/v1/auth/password");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        when(adminSessionService.isValid("valid-token")).thenReturn(true);
+        when(adminSessionService.getRole("valid-token")).thenReturn(Roles.FARMER);
+        when(adminSessionService.getUserId("valid-token")).thenReturn("123456");
+
+        assertTrue(interceptor.preHandle(request, response, new Object()));
+        assertEquals("123456", request.getAttribute("authenticatedUserId"));
+    }
+
+    @Test
+    void deniesPasswordChangeWithoutAnAuthenticatedSession() throws Exception {
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.setRequestURI("/api/v1/auth/password");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        assertFalse(interceptor.preHandle(request, response, new Object()));
+        assertEquals(401, response.getStatus());
     }
 
     @Test

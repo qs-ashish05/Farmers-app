@@ -6,6 +6,7 @@ import com.example.farmersApp.dtos.RegistrationResponse;
 import com.example.farmersApp.dtos.RequestStatusResponse;
 import com.example.farmersApp.models.Registration;
 import com.example.farmersApp.services.DocumentService;
+import com.example.farmersApp.services.MasterProvisioningService;
 import com.example.farmersApp.services.OtpService;
 import com.example.farmersApp.services.RequestService;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -32,13 +33,51 @@ public class RequestController {
     @Autowired
     private DocumentService documentService;
 
+    @Autowired
+    private MasterProvisioningService masterProvisioningService;
+
     @PostMapping(value = "/request", consumes = {"multipart/form-data"})
     public ResponseEntity<RegistrationResponse> addRequest(
             @RequestPart("registration") RegistartionRequest registartionRequest,
             @RequestPart(value = "panDocument", required = false) MultipartFile panDocument,
             @RequestPart(value = "bankDocument", required = false) MultipartFile bankDocument) {
 
-        if (registartionRequest.getPhoneNumber() == null || registartionRequest.getPhoneNumber().isEmpty()) {
+        boolean userRole = "USER".equalsIgnoreCase(registartionRequest.getRole() == null
+                ? "" : registartionRequest.getRole().trim());
+
+        if (userRole) {
+            String fullName = registartionRequest.getFullName();
+            if (fullName == null || fullName.isBlank()) {
+                fullName = String.join(" ", List.of(
+                        registartionRequest.getFirstName() == null ? "" : registartionRequest.getFirstName().trim(),
+                        registartionRequest.getLastName() == null ? "" : registartionRequest.getLastName().trim()
+                )).trim();
+            }
+            if (fullName.isBlank()) {
+                return badRequest("Full name is required for User registration.");
+            }
+            registartionRequest.setFullName(fullName.trim());
+
+            String emailId = registartionRequest.getEmailId();
+            if (emailId == null || !emailId.trim().matches("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$")) {
+                return badRequest("A valid email is required for User registration.");
+            }
+            registartionRequest.setEmailId(emailId.trim().toLowerCase(java.util.Locale.ROOT));
+
+            if (isBlank(registartionRequest.getAdrcLine1())
+                    || isBlank(registartionRequest.getState())
+                    || isBlank(registartionRequest.getCity())
+                    || isBlank(registartionRequest.getPincode())) {
+                return badRequest("Address Line 1, State, City, and Pincode are required for User registration.");
+            }
+            if (requestService.isUserEmailInUse(registartionRequest.getEmailId())) {
+                return new ResponseEntity<>(RegistrationResponse.builder()
+                        .message("An account or registration already exists for this email.")
+                        .build(), HttpStatus.CONFLICT);
+            }
+        }
+
+        if (isBlank(registartionRequest.getPhoneNumber())) {
             return new ResponseEntity<>(
                     RegistrationResponse.builder()
                             .message("Phone number is required for OTP verification.")
@@ -56,7 +95,7 @@ public class RequestController {
             );
         }
 
-        if (registartionRequest.getPanNumber() == null || registartionRequest.getPanNumber().isBlank()) {
+        if (!userRole && (registartionRequest.getPanNumber() == null || registartionRequest.getPanNumber().isBlank())) {
             return new ResponseEntity<>(
                     RegistrationResponse.builder()
                             .message("PAN number is required.")
@@ -65,7 +104,7 @@ public class RequestController {
             );
         }
 
-        if (requestService.isPanBlocked(registartionRequest.getPanNumber())) {
+        if (!userRole && requestService.isPanBlocked(registartionRequest.getPanNumber())) {
             return new ResponseEntity<>(
                     RegistrationResponse.builder()
                             .message("PAN already exists")
@@ -75,7 +114,7 @@ public class RequestController {
         }
 
         // Save PAN document to MongoDB if provided
-        if (panDocument != null && !panDocument.isEmpty()) {
+        if (!userRole && panDocument != null && !panDocument.isEmpty()) {
             try {
                 String panDocId = documentService.saveDocument(panDocument, "temp", "PAN");
                 registartionRequest.setPanDocumentId(panDocId);
@@ -105,9 +144,32 @@ public class RequestController {
         }
 
         Registration regReq = registartionRequest.to();
+        if (userRole) {
+            regReq.setPanNumber(null);
+        }
+
+        MasterProvisioningService.ProvisionResult pendingCredentials = null;
+        if (userRole) {
+            try {
+                pendingCredentials = masterProvisioningService.reserveUserCredentials(regReq);
+            } catch (IllegalArgumentException e) {
+                return new ResponseEntity<>(RegistrationResponse.builder()
+                        .message(e.getMessage())
+                        .build(), HttpStatus.CONFLICT);
+            }
+        }
+
         String phoneNumber = registartionRequest.getPhoneNumber();
 
-        Registration savedRegistration = requestService.saveRegistrationWithOtp(regReq, phoneNumber);
+        Registration savedRegistration;
+        try {
+            savedRegistration = requestService.saveRegistrationWithOtp(regReq, phoneNumber);
+        } catch (RuntimeException e) {
+            if (pendingCredentials != null) {
+                masterProvisioningService.releaseUserSignup(pendingCredentials.userId());
+            }
+            throw e;
+        }
 
         // Update document references in MongoDB with the actual request ID
         if (registartionRequest.getPanDocumentId() != null) {
@@ -124,19 +186,37 @@ public class RequestController {
             return new ResponseEntity<>(
                     RegistrationResponse.builder()
                             .requestId(savedRegistration.getRequesId())
-                            .message("Request was saved, but AWS could not accept the OTP SMS. Please contact support.")
+                            .userId(pendingCredentials == null ? null : pendingCredentials.userId())
+                            .temporaryPassword(pendingCredentials == null ? null : pendingCredentials.plainPassword())
+                            .message(userRole
+                                    ? "Signup was saved and the account is active, but AWS could not accept the OTP SMS. Please contact support."
+                                    : "Request was saved, but AWS could not accept the OTP SMS. Please contact support.")
                             .build(),
                     HttpStatus.SERVICE_UNAVAILABLE
             );
         }
         RegistrationResponse response = RegistrationResponse.builder()
                 .requestId(savedRegistration.getRequesId())
+                .userId(pendingCredentials == null ? null : pendingCredentials.userId())
+                .temporaryPassword(pendingCredentials == null ? null : pendingCredentials.plainPassword())
                 .message(otpSent
-                        ? "Request submitted successfully. OTP SMS submitted to AWS for delivery."
-                        : "Request submitted successfully. OTP was saved in the database; SMS delivery is disabled. Verify using POST /api/v1/verify-otp.")
+                        ? (userRole
+                        ? "Signup successful. OTP SMS submitted to AWS for delivery. User credentials are active immediately; admin approval is not required."
+                        : "Request submitted successfully. OTP SMS submitted to AWS for delivery.")
+                        : (userRole
+                        ? "Signup successful. OTP was saved in the database; SMS delivery is disabled. Verify using POST /api/v1/verify-otp. User credentials are active immediately; admin approval is not required."
+                        : "Request submitted successfully. OTP was saved in the database; SMS delivery is disabled. Verify using POST /api/v1/verify-otp."))
                 .build();
 
         return new ResponseEntity<>(response, HttpStatus.CREATED);
+    }
+
+    private boolean isBlank(String value) {
+        return value == null || value.isBlank();
+    }
+
+    private ResponseEntity<RegistrationResponse> badRequest(String message) {
+        return new ResponseEntity<>(RegistrationResponse.builder().message(message).build(), HttpStatus.BAD_REQUEST);
     }
 
     @PostMapping("/verify-otp")
@@ -166,7 +246,9 @@ public class RequestController {
         Registration processedRegistration = requestService.processVerifiedRequest(verificationRequest.getRequestId());
 
         response.put("success", true);
-        response.put("message", "OTP verified successfully. Request has been processed.");
+        response.put("message", "USER".equalsIgnoreCase(processedRegistration.getRole())
+                ? "OTP verified successfully. User account is active and does not require admin approval."
+                : "OTP verified successfully. Request has been processed.");
         response.put("registration", processedRegistration);
         return new ResponseEntity<>(response, HttpStatus.OK);
     }

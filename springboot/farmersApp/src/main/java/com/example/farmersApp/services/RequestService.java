@@ -34,6 +34,14 @@ public class RequestService {
     @Autowired
     private AppUserRepository appUserRepository;
 
+    @Autowired
+    private MasterProvisioningService masterProvisioningService;
+
+    public boolean isUserEmailInUse(String emailId) {
+        return requestRepository.existsByEmailIdIgnoreCase(emailId)
+                || masterProvisioningService.isEmailInUse(emailId);
+    }
+
     public boolean isPanBlocked(String panNumber) {
         String normalizedPan = normalizePan(panNumber);
         if (normalizedPan == null) {
@@ -51,7 +59,7 @@ public class RequestService {
         Registration savedRegistration = requestRepository.save(registration);
 
         String otp = otpService.generateOtp();
-        otpService.saveOtp(savedRegistration.getRequesId(), phoneNumber, otp);
+        otpService.saveOtp(savedRegistration.getRequesId(), savedRegistration.getEmailId(), phoneNumber, otp);
 
         return savedRegistration;
     }
@@ -61,11 +69,15 @@ public class RequestService {
         Registration registration = requestRepository.findById(requestId)
                 .orElseThrow(() -> new RuntimeException("Registration not found with id: " + requestId));
 
-        if (registration.getVerificationStatus() == VerificationStatus.VERIFIED) {
+        if (registration.getVerificationStatus() == VerificationStatus.VERIFIED
+                || registration.getVerificationStatus() == VerificationStatus.APPROVED
+                || registration.getVerificationStatus() == VerificationStatus.REJECTED) {
             throw new RuntimeException("This request has already been processed. Duplicate execution is not allowed.");
         }
 
-        registration.setVerificationStatus(VerificationStatus.VERIFIED);
+        registration.setVerificationStatus("USER".equalsIgnoreCase(registration.getRole())
+                ? VerificationStatus.APPROVED
+                : VerificationStatus.VERIFIED);
         Registration updatedRegistration = requestRepository.save(registration);
 
         executeBusinessLogic(updatedRegistration);

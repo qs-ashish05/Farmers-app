@@ -24,4 +24,6 @@ public class ProductImage {
     private Binary data;
     private String uploadedBy;
     private Instant uploadedAt;
+    private String productId;
+    private int displayOrder;
 }

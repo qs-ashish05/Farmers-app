@@ -43,12 +43,13 @@ public class OtpService {
 //        }
 //    }
 
-    public Otp saveOtp(Long requestId, String phoneNumber, String otp) {
+    public Otp saveOtp(Long requestId, String emailId, String phoneNumber, String otp) {
 //        String hashedOtp = hashOtp(otp);
 //        String hashedOtp = hashOtp(otp.toString());
         LocalDateTime now = LocalDateTime.now();
         Otp otpRecord = Otp.builder()
                 .requestId(requestId)
+                .emailId(emailId)
                 .phoneNumber(phoneNumber)
                 .otp(otp)
                 .createdAt(now)

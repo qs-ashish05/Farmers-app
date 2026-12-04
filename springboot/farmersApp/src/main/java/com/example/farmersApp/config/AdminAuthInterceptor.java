@@ -40,6 +40,7 @@ public class AdminAuthInterceptor implements HandlerInterceptor {
 
         request.setAttribute("adminUserId", adminSessionService.getUserId(token));
         request.setAttribute("authenticatedUserId", adminSessionService.getUserId(token));
+        request.setAttribute("authenticatedUserRole", role);
         return true;
     }
 

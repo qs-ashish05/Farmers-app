@@ -22,6 +22,7 @@ public class Registration {
 
     private String firstName;
     private String LastName;
+    private String fullName;
 
     private String panNumber;
     private String panDocumentId; // MongoDB document ID for PAN PDF
@@ -30,9 +31,9 @@ public class Registration {
     // address data
     private String adrcLine1;
     private String adrcLine2;
-    private String State;  // this should be drop down
-    private String City;  // drop down
-    private String Pincode; //dropdown
+    private String state;
+    private String city;
+    private String pincode;
 
 
     // Contact info

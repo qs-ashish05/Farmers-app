@@ -26,6 +26,9 @@ public class Otp {
     @Column(nullable = false)
     private String phoneNumber;
 
+    @Column(name = "email_id", length = 320)
+    private String emailId;
+
     @Column(nullable = false)
     private String otp;
 
@@ -47,4 +50,8 @@ public class Otp {
     @Column(nullable = false)
     @Builder.Default
     private OtpStatus status = OtpStatus.PENDING;
+
+
+    // add one more field of msg_Sent TRUE/FALSE
+
 }

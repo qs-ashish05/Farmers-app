@@ -20,6 +20,9 @@ public class OtpService {
     @Autowired
     private OtpSmsService otpSmsService;
 
+    @Autowired
+    private EmailNotificationService emailNotificationService;
+
     private static final SecureRandom secureRandom = new SecureRandom();
     private static final int OTP_EXPIRY_MINUTES = 5;
     private static final int MAX_ATTEMPTS = 5;
@@ -69,6 +72,15 @@ public class OtpService {
         Otp otpRecord = otpRepository.findByRequestId(requestId)
                 .orElseThrow(() -> new RuntimeException("No OTP record found for request ID: " + requestId));
         return otpSmsService.sendOtp(otpRecord.getPhoneNumber(), otpRecord.getOtp());
+    }
+
+    public boolean sendOtpEmail(Long requestId) {
+        Otp otpRecord = otpRepository.findByRequestId(requestId)
+                .orElseThrow(() -> new RuntimeException("No OTP record found for request ID: " + requestId));
+        if (otpRecord.getEmailId() == null || otpRecord.getEmailId().isBlank()) {
+            return false;
+        }
+        return emailNotificationService.sendFarmerOtp(otpRecord.getEmailId(), otpRecord.getOtp());
     }
 
     public OtpVerificationResult verifyOtp(Long requestId, String enteredOtp) {

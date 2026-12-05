@@ -8,8 +8,13 @@ import com.example.farmersApp.repositories.RequestRepository;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
+import java.util.logging.Level;
+import java.util.logging.Logger;
+
 @Service
 public class AdminRequestService {
+
+    private static final Logger LOGGER = Logger.getLogger(AdminRequestService.class.getName());
 
     @Autowired
     private RequestRepository requestRepository;
@@ -19,6 +24,9 @@ public class AdminRequestService {
 
     @Autowired
     private Pg1RegistrationStatusService pg1RegistrationStatusService;
+
+    @Autowired
+    private EmailNotificationService emailNotificationService;
 
     public RequestDecisionResponse decide(RequestDecisionDto decision) {
         if (decision.getReqId() == null) {
@@ -49,9 +57,16 @@ public class AdminRequestService {
         if (decision.getStatus() == VerificationStatus.REJECTED) {
             Registration updated = pg1RegistrationStatusService.updateStatus(
                     decision.getReqId(), VerificationStatus.REJECTED, decision.getRemarks());
+            try {
+                emailNotificationService.sendFarmerRejection(
+                        registration.getEmailId(), decision.getRemarks());
+            } catch (RuntimeException exception) {
+                LOGGER.log(Level.WARNING, "Farmer request was rejected, but the rejection email could not be prepared.",
+                        exception);
+            }
             return RequestDecisionResponse.builder()
                     .success(true)
-                    .message("Request rejected. Status saved. Notification can be sent later.")
+                    .message("Request rejected. Status saved.")
                     .requestId(updated.getRequesId())
                     .status(VerificationStatus.REJECTED)
                     .build();
@@ -62,6 +77,12 @@ public class AdminRequestService {
 
         Registration updated = pg1RegistrationStatusService.updateStatus(
                 registration.getRequesId(), VerificationStatus.APPROVED, decision.getRemarks());
+        try {
+            emailNotificationService.sendFarmerApproval(
+                    registration.getEmailId(), provisionResult.userId(), provisionResult.plainPassword());
+        } catch (RuntimeException exception) {
+            LOGGER.log(Level.WARNING, "Farmer was approved, but the approval email could not be prepared.", exception);
+        }
 
         return RequestDecisionResponse.builder()
                 .success(true)

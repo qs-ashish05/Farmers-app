@@ -7,21 +7,34 @@ import com.example.farmersApp.dtos.PaymentConfirmation;
 import com.example.farmersApp.dtos.PaymentReservation;
 import com.example.farmersApp.dtos.PaymentVerificationResponse;
 import com.example.farmersApp.dtos.RazorpayPaymentVerificationRequest;
+import com.example.farmersApp.master.models.ContactDetails;
+import com.example.farmersApp.master.repositories.ContactDetailsRepository;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.util.logging.Level;
+import java.util.logging.Logger;
+
 @Service
 public class OrderPaymentService {
 
+    private static final Logger LOGGER = Logger.getLogger(OrderPaymentService.class.getName());
+
     private final CustomerOrderService customerOrderService;
     private final RazorpayGatewayService razorpayGatewayService;
+    private final ContactDetailsRepository contactDetailsRepository;
+    private final EmailNotificationService emailNotificationService;
 
     public OrderPaymentService(
             CustomerOrderService customerOrderService,
-            RazorpayGatewayService razorpayGatewayService) {
+            RazorpayGatewayService razorpayGatewayService,
+            ContactDetailsRepository contactDetailsRepository,
+            EmailNotificationService emailNotificationService) {
         this.customerOrderService = customerOrderService;
         this.razorpayGatewayService = razorpayGatewayService;
+        this.contactDetailsRepository = contactDetailsRepository;
+        this.emailNotificationService = emailNotificationService;
     }
 
     public PaymentCheckoutResponse startCheckout(String buyerUserId) {
@@ -69,7 +82,26 @@ public class OrderPaymentService {
         if (!confirmation.success()) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, confirmation.message());
         }
+        if (confirmation.newlyConfirmed()) {
+            sendOrderConfirmationEmails(buyerUserId, confirmation);
+        }
         return new PaymentVerificationResponse(true, confirmation.message(), confirmation.orders());
+    }
+
+    private void sendOrderConfirmationEmails(String buyerUserId, PaymentConfirmation confirmation) {
+        try {
+            String email = contactDetailsRepository.findById(buyerUserId)
+                    .map(ContactDetails::getEmailId)
+                    .filter(value -> value != null && !value.isBlank())
+                    .orElse(null);
+            if (email == null) {
+                LOGGER.warning("No registered email was found for the paid order confirmation.");
+                return;
+            }
+            confirmation.orders().forEach(order -> emailNotificationService.sendOrderConfirmation(email, order));
+        } catch (RuntimeException exception) {
+            LOGGER.log(Level.WARNING, "Could not prepare paid order confirmation emails.", exception);
+        }
     }
 
     private boolean isBlank(String value) {

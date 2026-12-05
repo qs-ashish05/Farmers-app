@@ -6,6 +6,7 @@ import com.example.farmersApp.dtos.RegistrationResponse;
 import com.example.farmersApp.dtos.RequestStatusResponse;
 import com.example.farmersApp.models.Registration;
 import com.example.farmersApp.services.DocumentService;
+import com.example.farmersApp.services.EmailNotificationService;
 import com.example.farmersApp.services.MasterProvisioningService;
 import com.example.farmersApp.services.OtpService;
 import com.example.farmersApp.services.RequestService;
@@ -19,10 +20,14 @@ import software.amazon.awssdk.core.exception.SdkException;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 
 @RestController
 @RequestMapping("/api/v1")
 public class RequestController {
+
+    private static final Logger LOGGER = Logger.getLogger(RequestController.class.getName());
 
     @Autowired
     private RequestService requestService;
@@ -35,6 +40,9 @@ public class RequestController {
 
     @Autowired
     private MasterProvisioningService masterProvisioningService;
+
+    @Autowired
+    private EmailNotificationService emailNotificationService;
 
     @PostMapping(value = "/request", consumes = {"multipart/form-data"})
     public ResponseEntity<RegistrationResponse> addRequest(
@@ -179,6 +187,17 @@ public class RequestController {
             documentService.updateDocumentRequestId(registartionRequest.getBankDocumentId(), String.valueOf(savedRegistration.getRequesId()));
         }
 
+        boolean credentialsEmailSent = false;
+        if (userRole) {
+            try {
+                credentialsEmailSent = emailNotificationService.sendUserCredentials(
+                        savedRegistration.getEmailId(), pendingCredentials.userId(), pendingCredentials.plainPassword());
+            } catch (RuntimeException e) {
+                LOGGER.log(Level.WARNING, "User signup was saved, but the credentials email could not be prepared.", e);
+            }
+        }
+
+        boolean otpEmailSent = userRole || otpService.sendOtpEmail(savedRegistration.getRequesId());
         boolean otpSent;
         try {
             otpSent = otpService.sendOtp(savedRegistration.getRequesId());
@@ -189,8 +208,14 @@ public class RequestController {
                             .userId(pendingCredentials == null ? null : pendingCredentials.userId())
                             .temporaryPassword(pendingCredentials == null ? null : pendingCredentials.plainPassword())
                             .message(userRole
-                                    ? "Signup was saved and the account is active, but AWS could not accept the OTP SMS. Please contact support."
-                                    : "Request was saved, but AWS could not accept the OTP SMS. Please contact support.")
+                                    ? "Signup was saved and the account is active, but AWS could not accept the OTP SMS."
+                                    + (credentialsEmailSent
+                                    ? " Credentials email was submitted for delivery."
+                                    : " Credentials email delivery was not confirmed.")
+                                    + " Please contact support if needed."
+                                    : otpEmailSent
+                                    ? "Request was saved and the OTP email was accepted, but AWS could not accept the OTP SMS."
+                                    : "Request was saved, but neither the OTP email nor the AWS SMS delivery was confirmed. Do not retry signup.")
                             .build(),
                     HttpStatus.SERVICE_UNAVAILABLE
             );
@@ -199,13 +224,23 @@ public class RequestController {
                 .requestId(savedRegistration.getRequesId())
                 .userId(pendingCredentials == null ? null : pendingCredentials.userId())
                 .temporaryPassword(pendingCredentials == null ? null : pendingCredentials.plainPassword())
-                .message(otpSent
-                        ? (userRole
-                        ? "Signup successful. OTP SMS submitted to AWS for delivery. User credentials are active immediately; admin approval is not required."
-                        : "Request submitted successfully. OTP SMS submitted to AWS for delivery.")
-                        : (userRole
-                        ? "Signup successful. OTP was saved in the database; SMS delivery is disabled. Verify using POST /api/v1/verify-otp. User credentials are active immediately; admin approval is not required."
-                        : "Request submitted successfully. OTP was saved in the database; SMS delivery is disabled. Verify using POST /api/v1/verify-otp."))
+                .message(userRole
+                        ? (otpSent
+                        ? "Signup successful. " + (credentialsEmailSent
+                        ? "Account credentials email submitted for delivery. "
+                        : "Account credentials email delivery was not confirmed. ")
+                        + "OTP SMS submitted to AWS for delivery. User credentials are active immediately; admin approval is not required."
+                        : "Signup successful. " + (credentialsEmailSent
+                        ? "Account credentials email submitted for delivery. "
+                        : "Account credentials email delivery was not confirmed. ")
+                        + "OTP was saved in the database; SMS delivery is disabled. Verify using POST /api/v1/verify-otp. User credentials are active immediately; admin approval is not required.")
+                        : otpSent && otpEmailSent
+                        ? "Request submitted successfully. OTP email and SMS were submitted for delivery."
+                        : otpSent
+                        ? "Request submitted successfully. OTP SMS was submitted, but the email service did not confirm delivery. Do not retry signup."
+                        : otpEmailSent
+                        ? "Request submitted successfully. OTP email was sent; SMS delivery is disabled. Verify using POST /api/v1/verify-otp."
+                        : "Request was saved, but OTP email delivery was not confirmed and SMS delivery is disabled. Do not retry signup.")
                 .build();
 
         return new ResponseEntity<>(response, HttpStatus.CREATED);

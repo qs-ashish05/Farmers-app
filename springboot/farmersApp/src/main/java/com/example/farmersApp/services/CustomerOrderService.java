@@ -215,7 +215,7 @@ public class CustomerOrderService {
         orders.forEach(order -> order.setPaymentStatus(PaymentStatus.PAID));
         customerOrderRepository.saveAll(orders);
         return new PaymentConfirmation(true, "Payment verified and order confirmed.",
-                orders.stream().map(this::toResponse).toList());
+                orders.stream().map(this::toResponse).toList(), true);
     }
 
     @Transactional(transactionManager = "masterTransactionManager")

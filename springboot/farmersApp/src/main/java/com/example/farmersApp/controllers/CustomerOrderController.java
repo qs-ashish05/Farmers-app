@@ -1,6 +1,7 @@
 package com.example.farmersApp.controllers;
 
 import com.example.farmersApp.dtos.CustomerOrderResponse;
+import com.example.farmersApp.dtos.FarmerSalesResponse;
 import com.example.farmersApp.dtos.OrderStatusRequest;
 import com.example.farmersApp.dtos.PaymentCheckoutResponse;
 import com.example.farmersApp.dtos.PaymentVerificationResponse;
@@ -56,6 +57,13 @@ public class CustomerOrderController {
     public ResponseEntity<List<CustomerOrderResponse>> getSellerOrders(
             @RequestAttribute("authenticatedUserId") String sellerUserId) {
         return ResponseEntity.ok(customerOrderService.getSellerOrders(sellerUserId));
+    }
+
+    @GetMapping("/seller/{farmerUserId}/sales")
+    public ResponseEntity<List<FarmerSalesResponse>> getFarmerSales(
+            @RequestAttribute("authenticatedUserId") String authenticatedUserId,
+            @PathVariable String farmerUserId) {
+        return ResponseEntity.ok(customerOrderService.getFarmerSales(authenticatedUserId, farmerUserId));
     }
 
     @GetMapping("/{orderId}")

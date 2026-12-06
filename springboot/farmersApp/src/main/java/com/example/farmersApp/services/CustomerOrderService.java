@@ -2,6 +2,9 @@ package com.example.farmersApp.services;
 
 import com.example.farmersApp.dtos.CustomerOrderItemResponse;
 import com.example.farmersApp.dtos.CustomerOrderResponse;
+import com.example.farmersApp.dtos.FarmerSalesResponse;
+import com.example.farmersApp.dtos.OrderLocationResponse;
+import com.example.farmersApp.dtos.OrderPartyResponse;
 import com.example.farmersApp.dtos.PaymentConfirmation;
 import com.example.farmersApp.dtos.PaymentReservation;
 import com.example.farmersApp.enums.OrderStatus;
@@ -11,12 +14,14 @@ import com.example.farmersApp.enums.Roles;
 import com.example.farmersApp.master.models.Address;
 import com.example.farmersApp.master.models.AppUser;
 import com.example.farmersApp.master.models.CartItem;
+import com.example.farmersApp.master.models.ContactDetails;
 import com.example.farmersApp.master.models.CustomerOrder;
 import com.example.farmersApp.master.models.CustomerOrderItem;
 import com.example.farmersApp.master.models.PaymentAttempt;
 import com.example.farmersApp.master.models.Product;
 import com.example.farmersApp.master.repositories.AppUserRepository;
 import com.example.farmersApp.master.repositories.CartItemRepository;
+import com.example.farmersApp.master.repositories.ContactDetailsRepository;
 import com.example.farmersApp.master.repositories.CustomerOrderItemRepository;
 import com.example.farmersApp.master.repositories.CustomerOrderRepository;
 import com.example.farmersApp.master.repositories.PaymentAttemptRepository;
@@ -31,15 +36,19 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 
 @Service
 public class CustomerOrderService {
 
     private final AppUserRepository appUserRepository;
+    private final ContactDetailsRepository contactDetailsRepository;
     private final CartItemRepository cartItemRepository;
     private final ProductRepository productRepository;
     private final CustomerOrderRepository customerOrderRepository;
@@ -50,12 +59,14 @@ public class CustomerOrderService {
 
     public CustomerOrderService(
             AppUserRepository appUserRepository,
+            ContactDetailsRepository contactDetailsRepository,
             CartItemRepository cartItemRepository,
             ProductRepository productRepository,
             CustomerOrderRepository customerOrderRepository,
             CustomerOrderItemRepository customerOrderItemRepository,
             PaymentAttemptRepository paymentAttemptRepository) {
         this.appUserRepository = appUserRepository;
+        this.contactDetailsRepository = contactDetailsRepository;
         this.cartItemRepository = cartItemRepository;
         this.productRepository = productRepository;
         this.customerOrderRepository = customerOrderRepository;
@@ -290,6 +301,76 @@ public class CustomerOrderService {
     }
 
     @Transactional(transactionManager = "masterTransactionManager", readOnly = true)
+    public List<FarmerSalesResponse> getFarmerSales(String authenticatedUserId, String farmerUserId) {
+        if (!Objects.equals(authenticatedUserId, farmerUserId)) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "You can only view your own farmer sales.");
+        }
+        AppUser farmer = requireUser(farmerUserId, Roles.FARMER);
+        List<CustomerOrder> orders = customerOrderRepository.findAllBySellerUserIdOrderByCreatedAtDesc(farmerUserId);
+        if (orders.isEmpty()) {
+            return List.of();
+        }
+
+        List<String> buyerUserIds = orders.stream()
+                .map(CustomerOrder::getBuyerUserId)
+                .distinct()
+                .toList();
+        Map<String, AppUser> usersById = new LinkedHashMap<>();
+        usersById.put(farmerUserId, farmer);
+        appUserRepository.findAllById(buyerUserIds).forEach(user -> usersById.put(user.getUserId(), user));
+
+        Collection<String> partyUserIds = new LinkedHashSet<>();
+        partyUserIds.add(farmerUserId);
+        partyUserIds.addAll(buyerUserIds);
+        Map<String, ContactDetails> contactsByUserId = new LinkedHashMap<>();
+        contactDetailsRepository.findAllById(partyUserIds)
+                .forEach(contact -> contactsByUserId.put(contact.getUserId(), contact));
+
+        List<Long> orderIds = orders.stream().map(CustomerOrder::getId).toList();
+        Map<Long, List<CustomerOrderItem>> itemsByOrderId = new LinkedHashMap<>();
+        customerOrderItemRepository.findAllByOrderIdInOrderByOrderIdAscIdAsc(orderIds)
+                .forEach(item -> itemsByOrderId.computeIfAbsent(item.getOrderId(), ignored -> new ArrayList<>()).add(item));
+
+        List<Long> paymentAttemptIds = orders.stream()
+                .map(CustomerOrder::getPaymentAttemptId)
+                .filter(Objects::nonNull)
+                .distinct()
+                .toList();
+        Map<Long, PaymentAttempt> paymentAttemptsById = new LinkedHashMap<>();
+        if (!paymentAttemptIds.isEmpty()) {
+            paymentAttemptRepository.findAllById(paymentAttemptIds)
+                    .forEach(attempt -> paymentAttemptsById.put(attempt.getId(), attempt));
+        }
+
+        return orders.stream().map(order -> {
+            AppUser buyer = usersById.get(order.getBuyerUserId());
+            PaymentAttempt attempt = paymentAttemptsById.get(order.getPaymentAttemptId());
+            List<CustomerOrderItemResponse> items = itemsByOrderId
+                    .getOrDefault(order.getId(), List.of()).stream()
+                    .map(item -> new CustomerOrderItemResponse(
+                            item.getProductId(), item.getProductName(), item.getUnit(), item.getQuantity(),
+                            item.getUnitPrice(), item.getLineTotal()))
+                    .toList();
+            return new FarmerSalesResponse(
+                    order.getId(),
+                    toParty(farmer, farmerUserId, contactsByUserId),
+                    toParty(buyer, order.getBuyerUserId(), contactsByUserId),
+                    toLocation(farmer.getAddress()),
+                    new OrderLocationResponse(order.getShippingLine1(), order.getShippingLine2(),
+                            order.getShippingCity(), order.getShippingState(), order.getShippingPincode()),
+                    order.getTotalAmount(),
+                    attempt == null ? null : attempt.getAmount(),
+                    order.getStatus(),
+                    order.getPaymentStatus(),
+                    order.getPaymentAttemptId(),
+                    attempt == null ? null : attempt.getRazorpayOrderId(),
+                    attempt == null ? null : attempt.getRazorpayPaymentId(),
+                    items,
+                    order.getCreatedAt());
+        }).toList();
+    }
+
+    @Transactional(transactionManager = "masterTransactionManager", readOnly = true)
     public CustomerOrderResponse getOrder(String userId, Long orderId) {
         AppUser user = requireActiveUser(userId);
         Optional<CustomerOrder> order = user.getRole() == Roles.USER
@@ -416,6 +497,26 @@ public class CustomerOrderService {
                 paymentAttempt == null ? null : paymentAttempt.getRazorpayPaymentId(), order.getStatus(),
                 order.getPaymentStatus(), order.getTotalAmount(), order.getShippingLine1(), order.getShippingLine2(),
                 order.getShippingCity(), order.getShippingState(), order.getShippingPincode(), items, order.getCreatedAt());
+    }
+
+    private OrderPartyResponse toParty(
+            AppUser user,
+            String userId,
+            Map<String, ContactDetails> contactsByUserId) {
+        ContactDetails contact = contactsByUserId.get(userId);
+        return new OrderPartyResponse(
+                userId,
+                user == null ? null : user.getFullName(),
+                contact == null ? null : contact.getEmailId(),
+                contact == null ? null : contact.getPhoneNumber());
+    }
+
+    private OrderLocationResponse toLocation(Address address) {
+        if (address == null) {
+            return null;
+        }
+        return new OrderLocationResponse(
+                address.getLine1(), address.getLine2(), address.getCity(), address.getState(), address.getPincode());
     }
 
     private boolean isBlank(String value) {

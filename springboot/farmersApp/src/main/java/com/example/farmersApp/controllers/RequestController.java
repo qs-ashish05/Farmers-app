@@ -156,28 +156,8 @@ public class RequestController {
             regReq.setPanNumber(null);
         }
 
-        MasterProvisioningService.ProvisionResult pendingCredentials = null;
-        if (userRole) {
-            try {
-                pendingCredentials = masterProvisioningService.reserveUserCredentials(regReq);
-            } catch (IllegalArgumentException e) {
-                return new ResponseEntity<>(RegistrationResponse.builder()
-                        .message(e.getMessage())
-                        .build(), HttpStatus.CONFLICT);
-            }
-        }
-
         String phoneNumber = registartionRequest.getPhoneNumber();
-
-        Registration savedRegistration;
-        try {
-            savedRegistration = requestService.saveRegistrationWithOtp(regReq, phoneNumber);
-        } catch (RuntimeException e) {
-            if (pendingCredentials != null) {
-                masterProvisioningService.releaseUserSignup(pendingCredentials.userId());
-            }
-            throw e;
-        }
+        Registration savedRegistration = requestService.saveRegistrationWithOtp(regReq, phoneNumber);
 
         // Update document references in MongoDB with the actual request ID
         if (registartionRequest.getPanDocumentId() != null) {
@@ -187,17 +167,9 @@ public class RequestController {
             documentService.updateDocumentRequestId(registartionRequest.getBankDocumentId(), String.valueOf(savedRegistration.getRequesId()));
         }
 
-        boolean credentialsEmailSent = false;
-        if (userRole) {
-            try {
-                credentialsEmailSent = emailNotificationService.sendUserCredentials(
-                        savedRegistration.getEmailId(), pendingCredentials.userId(), pendingCredentials.plainPassword());
-            } catch (RuntimeException e) {
-                LOGGER.log(Level.WARNING, "User signup was saved, but the credentials email could not be prepared.", e);
-            }
-        }
-
-        boolean otpEmailSent = userRole || otpService.sendOtpEmail(savedRegistration.getRequesId());
+        boolean otpEmailSent = userRole
+                ? otpService.sendUserOtpEmail(savedRegistration.getRequesId())
+                : otpService.sendOtpEmail(savedRegistration.getRequesId());
         boolean otpSent;
         try {
             otpSent = otpService.sendOtp(savedRegistration.getRequesId());
@@ -205,14 +177,12 @@ public class RequestController {
             return new ResponseEntity<>(
                     RegistrationResponse.builder()
                             .requestId(savedRegistration.getRequesId())
-                            .userId(pendingCredentials == null ? null : pendingCredentials.userId())
-                            .temporaryPassword(pendingCredentials == null ? null : pendingCredentials.plainPassword())
                             .message(userRole
-                                    ? "Signup was saved and the account is active, but AWS could not accept the OTP SMS."
-                                    + (credentialsEmailSent
-                                    ? " Credentials email was submitted for delivery."
-                                    : " Credentials email delivery was not confirmed.")
-                                    + " Please contact support if needed."
+                                    ? "Signup was saved, but AWS could not accept the OTP SMS. "
+                                    + (otpEmailSent
+                                    ? "The OTP email was submitted for delivery. "
+                                    : "OTP email delivery was not confirmed. ")
+                                    + "Account credentials will be created and emailed only after successful OTP verification."
                                     : otpEmailSent
                                     ? "Request was saved and the OTP email was accepted, but AWS could not accept the OTP SMS."
                                     : "Request was saved, but neither the OTP email nor the AWS SMS delivery was confirmed. Do not retry signup.")
@@ -222,18 +192,16 @@ public class RequestController {
         }
         RegistrationResponse response = RegistrationResponse.builder()
                 .requestId(savedRegistration.getRequesId())
-                .userId(pendingCredentials == null ? null : pendingCredentials.userId())
-                .temporaryPassword(pendingCredentials == null ? null : pendingCredentials.plainPassword())
                 .message(userRole
                         ? (otpSent
-                        ? "Signup successful. " + (credentialsEmailSent
-                        ? "Account credentials email submitted for delivery. "
-                        : "Account credentials email delivery was not confirmed. ")
-                        + "OTP SMS submitted to AWS for delivery. User credentials are active immediately; admin approval is not required."
-                        : "Signup successful. " + (credentialsEmailSent
-                        ? "Account credentials email submitted for delivery. "
-                        : "Account credentials email delivery was not confirmed. ")
-                        + "OTP was saved in the database; SMS delivery is disabled. Verify using POST /api/v1/verify-otp. User credentials are active immediately; admin approval is not required.")
+                        ? "Signup submitted. OTP SMS submitted to AWS for delivery. "
+                        + (otpEmailSent ? "OTP email was sent. " : "OTP email delivery was not confirmed. ")
+                        + "Account credentials will be created and emailed only after successful OTP verification."
+                        : otpEmailSent
+                        ? "Signup submitted. OTP email was sent; SMS delivery is disabled. Verify using POST /api/v1/verify-otp. "
+                        + "Account credentials will be created and emailed only after successful OTP verification."
+                        : "Signup was saved, but OTP email delivery was not confirmed and SMS delivery is disabled. "
+                        + "Please contact support to resend the OTP.")
                         : otpSent && otpEmailSent
                         ? "Request submitted successfully. OTP email and SMS were submitted for delivery."
                         : otpSent
@@ -278,11 +246,29 @@ public class RequestController {
             return new ResponseEntity<>(response, HttpStatus.UNAUTHORIZED);
         }
 
+        Registration registration = requestService.getRegistrationById(verificationRequest.getRequestId());
+        MasterProvisioningService.ProvisionResult userCredentials = null;
+        if ("USER".equalsIgnoreCase(registration.getRole())) {
+            userCredentials = masterProvisioningService.provisionApprovedUser(registration);
+        }
         Registration processedRegistration = requestService.processVerifiedRequest(verificationRequest.getRequestId());
+
+        boolean credentialsEmailSent = false;
+        if (userCredentials != null) {
+            try {
+                credentialsEmailSent = emailNotificationService.sendUserCredentials(
+                        processedRegistration.getEmailId(), userCredentials.userId(), userCredentials.plainPassword());
+            } catch (RuntimeException e) {
+                LOGGER.log(Level.WARNING, "User account was created, but the credentials email could not be prepared.", e);
+            }
+        }
 
         response.put("success", true);
         response.put("message", "USER".equalsIgnoreCase(processedRegistration.getRole())
-                ? "OTP verified successfully. User account is active and does not require admin approval."
+                ? "OTP verified successfully. User account is active and does not require admin approval. "
+                + (credentialsEmailSent
+                ? "Account credentials were submitted to the registered email."
+                : "Credentials email delivery was not confirmed; please contact support.")
                 : "OTP verified successfully. Request has been processed.");
         response.put("registration", processedRegistration);
         return new ResponseEntity<>(response, HttpStatus.OK);

@@ -75,12 +75,22 @@ public class OtpService {
     }
 
     public boolean sendOtpEmail(Long requestId) {
+        return sendOtpEmail(requestId, false);
+    }
+
+    public boolean sendUserOtpEmail(Long requestId) {
+        return sendOtpEmail(requestId, true);
+    }
+
+    private boolean sendOtpEmail(Long requestId, boolean userRegistration) {
         Otp otpRecord = otpRepository.findByRequestId(requestId)
                 .orElseThrow(() -> new RuntimeException("No OTP record found for request ID: " + requestId));
         if (otpRecord.getEmailId() == null || otpRecord.getEmailId().isBlank()) {
             return false;
         }
-        return emailNotificationService.sendFarmerOtp(otpRecord.getEmailId(), otpRecord.getOtp());
+        return userRegistration
+                ? emailNotificationService.sendUserOtp(otpRecord.getEmailId(), otpRecord.getOtp())
+                : emailNotificationService.sendFarmerOtp(otpRecord.getEmailId(), otpRecord.getOtp());
     }
 
     public OtpVerificationResult verifyOtp(Long requestId, String enteredOtp) {

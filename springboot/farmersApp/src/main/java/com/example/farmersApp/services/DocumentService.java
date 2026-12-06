@@ -5,6 +5,8 @@ import org.bson.types.Binary;
 import org.bson.types.ObjectId;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.mongodb.core.MongoTemplate;
+import org.springframework.data.mongodb.core.query.Criteria;
+import org.springframework.data.mongodb.core.query.Query;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -57,10 +59,9 @@ public class DocumentService {
      * Find documents by request ID and type ("PAN" or "BANK").
      */
     public List<DocumentFile> getDocumentsByRequestIdAndType(String requestId, String type) {
-        return mongoTemplate.findAll(DocumentFile.class)
-                .stream()
-                .filter(doc -> requestId.equals(doc.getRequestId()) && type.equals(doc.getType()))
-                .toList();
+        Query query = Query.query(Criteria.where("requestId").is(requestId)
+                .and("type").is(type));
+        return mongoTemplate.find(query, DocumentFile.class);
     }
 
     public void updateDocumentRequestId(String documentId, String requestId) {

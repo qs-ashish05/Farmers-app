@@ -35,6 +35,16 @@ public class EmailNotificationService {
                 "optional", Map.of()));
     }
 
+    public boolean sendUserOtp(String email, String otp) {
+        return submit(Map.of(
+                "subject", "Verification code for your account registration",
+                "email_line_1", "Please verify your email address using this OTP.",
+                "email_line_2", otp,
+                "receivers_email", email,
+                "type", "otp",
+                "optional", Map.of()));
+    }
+
     public boolean sendFarmerApproval(String email, String userId, String password) {
         if (email == null || email.isBlank()) {
             LOGGER.warning("Farmer approval email was not sent because the registration email is missing.");

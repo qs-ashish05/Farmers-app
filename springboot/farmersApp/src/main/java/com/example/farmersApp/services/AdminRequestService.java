@@ -64,9 +64,10 @@ public class AdminRequestService {
                 LOGGER.log(Level.WARNING, "Farmer request was rejected, but the rejection email could not be prepared.",
                         exception);
             }
+            requestRepository.deleteById(decision.getReqId());
             return RequestDecisionResponse.builder()
                     .success(true)
-                    .message("Request rejected. Status saved.")
+                    .message("Request rejected and removed. You can register again using this PAN.")
                     .requestId(updated.getRequesId())
                     .status(VerificationStatus.REJECTED)
                     .build();

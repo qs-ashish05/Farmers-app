@@ -349,7 +349,7 @@ public class CustomerOrderService {
                     .getOrDefault(order.getId(), List.of()).stream()
                     .map(item -> new CustomerOrderItemResponse(
                             item.getProductId(), item.getProductName(), item.getUnit(), item.getQuantity(),
-                            item.getUnitPrice(), item.getLineTotal()))
+                            item.getUnitPrice(), item.getLineTotal(), item.getConfirmedDate(), item.getConfirmedTime()))
                     .toList();
             return new FarmerSalesResponse(
                     order.getId(),
@@ -432,6 +432,15 @@ public class CustomerOrderService {
         if (nextStatus == OrderStatus.CANCELLED) {
             restoreStock(orderId);
         }
+        if (nextStatus == OrderStatus.CONFIRMED) {
+            LocalDateTime confirmedAt = LocalDateTime.now();
+            List<CustomerOrderItem> items = customerOrderItemRepository.findAllByOrderIdOrderByIdAsc(orderId);
+            items.forEach(item -> {
+                item.setConfirmedDate(confirmedAt.toLocalDate());
+                item.setConfirmedTime(confirmedAt.toLocalTime());
+            });
+            customerOrderItemRepository.saveAll(items);
+        }
         order.setStatus(nextStatus);
         return toResponse(customerOrderRepository.save(order));
     }
@@ -486,7 +495,7 @@ public class CustomerOrderService {
                 .findAllByOrderIdOrderByIdAsc(order.getId()).stream()
                 .map(item -> new CustomerOrderItemResponse(
                         item.getProductId(), item.getProductName(), item.getUnit(), item.getQuantity(),
-                        item.getUnitPrice(), item.getLineTotal()))
+                        item.getUnitPrice(), item.getLineTotal(), item.getConfirmedDate(), item.getConfirmedTime()))
                 .toList();
         PaymentAttempt paymentAttempt = order.getPaymentAttemptId() == null
                 ? null

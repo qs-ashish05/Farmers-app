@@ -22,6 +22,9 @@ class OtpServiceTest {
     @Mock
     private OtpSmsService otpSmsService;
 
+    @Mock
+    private EmailNotificationService emailNotificationService;
+
     @InjectMocks
     private OtpService otpService;
 
@@ -36,5 +39,35 @@ class OtpServiceTest {
         ArgumentCaptor<Otp> otpCaptor = ArgumentCaptor.forClass(Otp.class);
         verify(otpRepository).save(otpCaptor.capture());
         assertEquals("buyer@example.com", otpCaptor.getValue().getEmailId());
+    }
+
+    @Test
+    void sendsSavedOtpToFarmerEmail() {
+        Otp otp = Otp.builder()
+                .requestId(43L)
+                .emailId("farmer@example.com")
+                .phoneNumber("+15551234567")
+                .otp("5832")
+                .build();
+        when(otpRepository.findByRequestId(43L)).thenReturn(java.util.Optional.of(otp));
+        when(emailNotificationService.sendFarmerOtp("farmer@example.com", "5832")).thenReturn(true);
+
+        assertEquals(true, otpService.sendOtpEmail(43L));
+        verify(emailNotificationService).sendFarmerOtp("farmer@example.com", "5832");
+    }
+
+    @Test
+    void sendsSavedOtpToUserEmail() {
+        Otp otp = Otp.builder()
+                .requestId(44L)
+                .emailId("buyer@example.com")
+                .phoneNumber("+15551234567")
+                .otp("6941")
+                .build();
+        when(otpRepository.findByRequestId(44L)).thenReturn(java.util.Optional.of(otp));
+        when(emailNotificationService.sendUserOtp("buyer@example.com", "6941")).thenReturn(true);
+
+        assertEquals(true, otpService.sendUserOtpEmail(44L));
+        verify(emailNotificationService).sendUserOtp("buyer@example.com", "6941");
     }
 }

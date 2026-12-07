@@ -1,5 +1,6 @@
-// Uses Vite proxy to localhost:8080 in dev; falls back to absolute URL in production
-const BASE_URL = import.meta.env.PROD ? "http://localhost:8080/api/v1" : "/api/v1";
+// Uses the Vite proxy in development and the configured API origin in production.
+const BASE_API = import.meta.env.BASE_API.replace(/\/+$/, "");
+const BASE_URL = import.meta.env.PROD ? `${BASE_API}/api/v1` : "/api/v1";
 
 const getAuthHeaders = () => {
   const token = localStorage.getItem("token") || localStorage.getItem("adminToken");
@@ -79,6 +80,16 @@ export const changePassword = async (currentPassword, newPassword) => {
   const data = await res.json().catch(() => ({}));
   if (!res.ok || !data.success) {
     throw new Error(data.message || "Could not change your password.");
+  }
+  return data;
+};
+
+export const getBuyerProfile = async (emailId) => {
+  const params = new URLSearchParams({ emailId });
+  const res = await fetch(`${BASE_URL}/users?${params}`, { headers: getAuthHeaders() });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(data.message || "Could not load your account information.");
   }
   return data;
 };
@@ -196,4 +207,93 @@ export const getProductImage = async (productId, imageId) => {
     throw new Error("Could not load the product image.");
   }
   return res.blob();
+};
+
+const readShoppingResponse = async (res, fallback) => {
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(data.message || data.detail || fallback);
+  }
+  return data;
+};
+
+export const getCatalogFilters = async () => {
+  const res = await fetch(`${BASE_URL}/products/catalog/filters`, { headers: getAuthHeaders() });
+  return readShoppingResponse(res, "Could not load catalog filters.");
+};
+
+export const getBuyerCatalogProducts = async () => {
+  const res = await fetch(`${BASE_URL}/products`, { headers: getAuthHeaders() });
+  return readShoppingResponse(res, "Could not load products.");
+};
+
+export const searchProductCatalog = async (filters, page = 0, size = 20) => {
+  const params = new URLSearchParams({ page: String(page), size: String(size) });
+  Object.entries(filters).forEach(([key, value]) => {
+    if (value !== "" && value !== null && value !== undefined && value !== false) {
+      params.set(key, String(value));
+    }
+  });
+  const res = await fetch(`${BASE_URL}/products/catalog/search?${params}`, { headers: getAuthHeaders() });
+  return readShoppingResponse(res, "Could not search products.");
+};
+
+export const getShoppingCart = async () => {
+  const res = await fetch(`${BASE_URL}/cart`, { headers: getAuthHeaders() });
+  return readShoppingResponse(res, "Could not load your cart.");
+};
+
+export const setShoppingCartQuantity = async (productId, quantity) => {
+  const res = await fetch(`${BASE_URL}/cart/items/${productId}`, {
+    method: "PUT",
+    headers: getAuthHeaders(),
+    body: JSON.stringify({ quantity }),
+  });
+  return readShoppingResponse(res, "Could not update your cart.");
+};
+
+export const removeShoppingCartItem = async (productId) => {
+  const res = await fetch(`${BASE_URL}/cart/items/${productId}`, {
+    method: "DELETE",
+    headers: getAuthHeaders(),
+  });
+  return readShoppingResponse(res, "Could not remove this item.");
+};
+
+export const clearShoppingCart = async () => {
+  const res = await fetch(`${BASE_URL}/cart/items`, {
+    method: "DELETE",
+    headers: getAuthHeaders(),
+  });
+  return readShoppingResponse(res, "Could not clear your cart.");
+};
+
+export const getBuyerOrders = async () => {
+  const res = await fetch(`${BASE_URL}/orders`, { headers: getAuthHeaders() });
+  return readShoppingResponse(res, "Could not load your orders.");
+};
+
+export const checkoutShoppingCart = async () => {
+  const res = await fetch(`${BASE_URL}/orders/checkout`, {
+    method: "POST",
+    headers: getAuthHeaders(),
+  });
+  return readShoppingResponse(res, "Could not start checkout.");
+};
+
+export const verifyBuyerCheckoutPayment = async (attemptId, payment) => {
+  const res = await fetch(`${BASE_URL}/orders/checkout/${attemptId}/verify`, {
+    method: "POST",
+    headers: getAuthHeaders(),
+    body: JSON.stringify(payment),
+  });
+  return readShoppingResponse(res, "Could not verify the Razorpay payment.");
+};
+
+export const cancelBuyerOrder = async (orderId) => {
+  const res = await fetch(`${BASE_URL}/orders/${orderId}/cancel`, {
+    method: "POST",
+    headers: getAuthHeaders(),
+  });
+  return readShoppingResponse(res, "Could not cancel this order.");
 };

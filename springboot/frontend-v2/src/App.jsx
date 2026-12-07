@@ -6,9 +6,10 @@ import VerifyOtp from "./pages/VerifyOtp";
 import RegistrationStatus from "./pages/RegistrationStatus";
 import Login from "./pages/AdminLogin";
 import AdminDashboard from "./pages/AdminDashboard";
-import AdminRequestDetail from "./pages/AdminRequestDetail";
 import FarmerDashboard from "./pages/FarmerDashboard";
+import BuyerShop from "./pages/BuyerShop";
 import "./App.css";
+import "./css/FarmerDashboard.css";
 
 function App() {
   return (
@@ -21,8 +22,9 @@ function App() {
         <Route path="/registration-status" element={<RegistrationStatus />} />
         <Route path="/login" element={<Login />} />
         <Route path="/admin" element={<AdminDashboard />} />
-        <Route path="/admin/request/:id" element={<AdminRequestDetail />} />
+        <Route path="/admin/request/:id" element={<AdminDashboard />} />
         <Route path="/dashboard" element={<FarmerDashboard />} />
+        <Route path="/shop" element={<BuyerShop />} />
       </Routes>
     </BrowserRouter>
   );

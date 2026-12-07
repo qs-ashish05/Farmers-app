@@ -1,9 +1,12 @@
 package com.example.farmersApp.controllers;
 
+import com.example.farmersApp.dtos.OtpVerificationRequest;
 import com.example.farmersApp.dtos.RegistartionRequest;
 import com.example.farmersApp.dtos.RegistrationResponse;
+import com.example.farmersApp.enums.VerificationStatus;
 import com.example.farmersApp.models.Registration;
 import com.example.farmersApp.services.DocumentService;
+import com.example.farmersApp.services.EmailNotificationService;
 import com.example.farmersApp.services.MasterProvisioningService;
 import com.example.farmersApp.services.OtpService;
 import com.example.farmersApp.services.RequestService;
@@ -14,13 +17,18 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.test.util.ReflectionTestUtils;
+
+import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -39,6 +47,9 @@ class RequestControllerTest {
     @Mock
     private MasterProvisioningService masterProvisioningService;
 
+    @Mock
+    private EmailNotificationService emailNotificationService;
+
     private RequestController requestController;
 
     @BeforeEach
@@ -48,18 +59,18 @@ class RequestControllerTest {
         ReflectionTestUtils.setField(requestController, "otpService", otpService);
         ReflectionTestUtils.setField(requestController, "documentService", documentService);
         ReflectionTestUtils.setField(requestController, "masterProvisioningService", masterProvisioningService);
+        ReflectionTestUtils.setField(requestController, "emailNotificationService", emailNotificationService);
     }
 
     @Test
-    void userSignupReservesEmailCredentialsAndPersistsRequestedDetails() {
+    void userSignupSendsOtpButDoesNotCreateOrSendCredentials() {
         String email = "buyer@example.com";
         String phone = "+15551234567";
         when(requestService.isUserEmailInUse(email)).thenReturn(false);
         when(otpService.isPhoneNumberValidForSms(phone)).thenReturn(true);
-        when(masterProvisioningService.reserveUserCredentials(any(Registration.class)))
-                .thenReturn(new MasterProvisioningService.ProvisionResult(email, "Random@123"));
         when(requestService.saveRegistrationWithOtp(any(Registration.class), eq(phone)))
-                .thenReturn(Registration.builder().requesId(88L).build());
+                .thenReturn(Registration.builder().requesId(88L).emailId(email).build());
+        when(otpService.sendUserOtpEmail(88L)).thenReturn(true);
         when(otpService.sendOtp(88L)).thenReturn(false);
 
         RegistartionRequest request = RegistartionRequest.builder()
@@ -78,9 +89,9 @@ class RequestControllerTest {
 
         assertEquals(HttpStatus.CREATED, response.getStatusCode());
         RegistrationResponse body = response.getBody();
-        assertEquals(email, body.getUserId());
-        assertEquals("Random@123", body.getTemporaryPassword());
-        assertTrue(body.getMessage().contains("admin approval is not required"));
+        assertNull(body.getUserId());
+        assertNull(body.getTemporaryPassword());
+        assertTrue(body.getMessage().contains("OTP email"));
 
         ArgumentCaptor<Registration> registrationCaptor = ArgumentCaptor.forClass(Registration.class);
         verify(requestService).saveRegistrationWithOtp(registrationCaptor.capture(), eq(phone));
@@ -93,7 +104,86 @@ class RequestControllerTest {
         assertEquals("City", savedRegistration.getCity());
         assertEquals("12345", savedRegistration.getPincode());
         assertNull(savedRegistration.getPanNumber());
-        verify(masterProvisioningService).reserveUserCredentials(any(Registration.class));
+        verify(masterProvisioningService, never()).reserveUserCredentials(any(Registration.class));
+        verify(emailNotificationService, never()).sendUserCredentials(any(), any(), any());
+        verify(otpService).sendUserOtpEmail(88L);
+    }
+
+    @Test
+    void successfulUserOtpVerificationCreatesAccountAndEmailsCredentials() {
+        Registration registration = Registration.builder()
+                .requesId(90L)
+                .role("USER")
+                .emailId("buyer@example.com")
+                .verificationStatus(VerificationStatus.PENDING)
+                .build();
+        Registration approvedRegistration = Registration.builder()
+                .requesId(90L)
+                .role("USER")
+                .emailId("buyer@example.com")
+                .verificationStatus(VerificationStatus.APPROVED)
+                .build();
+        when(otpService.verifyOtp(90L, "5832"))
+                .thenReturn(new OtpService.OtpVerificationResult(true, "OTP verified successfully."));
+        when(requestService.getRegistrationById(90L)).thenReturn(registration);
+        when(masterProvisioningService.provisionApprovedUser(registration))
+                .thenReturn(new MasterProvisioningService.ProvisionResult("buyer@example.com", "Random@123"));
+        when(requestService.processVerifiedRequest(90L)).thenReturn(approvedRegistration);
+        when(emailNotificationService.sendUserCredentials("buyer@example.com", "buyer@example.com", "Random@123"))
+                .thenReturn(true);
+
+        ResponseEntity<Map<String, Object>> response = requestController.verifyOtp(
+                OtpVerificationRequest.builder().requestId(90L).otp("5832").build());
+
+        assertEquals(HttpStatus.OK, response.getStatusCode());
+        assertTrue(response.getBody().get("message").toString().contains("credentials were submitted"));
+        assertNull(response.getBody().get("password"));
+        var inOrder = inOrder(masterProvisioningService, requestService, emailNotificationService);
+        inOrder.verify(masterProvisioningService).provisionApprovedUser(registration);
+        inOrder.verify(requestService).processVerifiedRequest(90L);
+        inOrder.verify(emailNotificationService)
+                .sendUserCredentials("buyer@example.com", "buyer@example.com", "Random@123");
+    }
+
+    @Test
+    void incorrectUserOtpDoesNotCreateOrEmailCredentials() {
+        when(otpService.verifyOtp(91L, "wrong"))
+                .thenReturn(new OtpService.OtpVerificationResult(false, "Invalid OTP. 4 attempts remaining."));
+
+        ResponseEntity<Map<String, Object>> response = requestController.verifyOtp(
+                OtpVerificationRequest.builder().requestId(91L).otp("wrong").build());
+
+        assertEquals(HttpStatus.UNAUTHORIZED, response.getStatusCode());
+        assertEquals("Invalid OTP. 4 attempts remaining.", response.getBody().get("message"));
+        verify(masterProvisioningService, never()).provisionApprovedUser(any());
+        verify(requestService, never()).processVerifiedRequest(91L);
+        verify(emailNotificationService, never()).sendUserCredentials(any(), any(), any());
+    }
+
+    @Test
+    void farmerRegistrationSendsOtpEmail() {
+        String phone = "+15551234567";
+        when(otpService.isPhoneNumberValidForSms(phone)).thenReturn(true);
+        when(requestService.isPanBlocked("ABCDE1234F")).thenReturn(false);
+        when(requestService.saveRegistrationWithOtp(any(Registration.class), eq(phone)))
+                .thenReturn(Registration.builder().requesId(89L).emailId("farmer@example.com").build());
+        when(otpService.sendOtpEmail(89L)).thenReturn(true);
+        when(otpService.sendOtp(89L)).thenReturn(false);
+
+        RegistartionRequest request = RegistartionRequest.builder()
+                .role("FARMER")
+                .firstName("Farm")
+                .phoneNumber(phone)
+                .emailId("farmer@example.com")
+                .panNumber("ABCDE1234F")
+                .build();
+
+        var response = requestController.addRequest(request, null, null);
+
+        assertEquals(HttpStatus.CREATED, response.getStatusCode());
+        assertTrue(response.getBody().getMessage().contains("OTP email was sent"));
+        verify(otpService).sendOtpEmail(89L);
+        verify(emailNotificationService, never()).sendUserCredentials(any(), any(), any());
     }
 
     @Test

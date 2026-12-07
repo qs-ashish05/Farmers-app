@@ -2,9 +2,14 @@ package com.example.farmersApp.services;
 
 import com.example.farmersApp.dtos.GatewayCreateOrderResponse;
 import com.example.farmersApp.dtos.GatewayOrder;
+import com.example.farmersApp.dtos.CustomerOrderResponse;
 import com.example.farmersApp.dtos.PaymentConfirmation;
 import com.example.farmersApp.dtos.PaymentReservation;
 import com.example.farmersApp.dtos.RazorpayPaymentVerificationRequest;
+import com.example.farmersApp.enums.OrderStatus;
+import com.example.farmersApp.enums.PaymentStatus;
+import com.example.farmersApp.master.models.ContactDetails;
+import com.example.farmersApp.master.repositories.ContactDetailsRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -31,6 +36,12 @@ class OrderPaymentServiceTest {
 
     @Mock
     private RazorpayGatewayService razorpayGatewayService;
+
+    @Mock
+    private ContactDetailsRepository contactDetailsRepository;
+
+    @Mock
+    private EmailNotificationService emailNotificationService;
 
     @InjectMocks
     private OrderPaymentService orderPaymentService;
@@ -81,6 +92,39 @@ class OrderPaymentServiceTest {
     }
 
     @Test
+    void sendsOrderConfirmationToRegisteredEmailAfterPaymentIsConfirmed() {
+        var request = new RazorpayPaymentVerificationRequest("order_21", "pay_21", "signed");
+        CustomerOrderResponse order = new CustomerOrderResponse(
+                901L, "buyer-1", "farmer-2", 21L, "order_21", "pay_21", OrderStatus.PLACED,
+                PaymentStatus.PAID, new BigDecimal("40.00"), "12 Main Road", null, "City", "State",
+                "12345", List.of(), LocalDateTime.now());
+        when(razorpayGatewayService.verifyPayment("order_21", "pay_21", "signed")).thenReturn(true);
+        when(customerOrderService.confirmPayment(21L, "buyer-1", "order_21", "pay_21"))
+                .thenReturn(new PaymentConfirmation(true, "Payment verified.", List.of(order), true));
+        when(contactDetailsRepository.findById("buyer-1")).thenReturn(java.util.Optional.of(ContactDetails.builder()
+                .userId("buyer-1")
+                .emailId("buyer@example.com")
+                .build()));
+
+        orderPaymentService.verifyPayment("buyer-1", 21L, request);
+
+        verify(emailNotificationService).sendOrderConfirmation("buyer@example.com", order);
+    }
+
+    @Test
+    void doesNotResendOrderConfirmationForAlreadyConfirmedPayment() {
+        var request = new RazorpayPaymentVerificationRequest("order_22", "pay_22", "signed");
+        when(razorpayGatewayService.verifyPayment("order_22", "pay_22", "signed")).thenReturn(true);
+        when(customerOrderService.confirmPayment(22L, "buyer-1", "order_22", "pay_22"))
+                .thenReturn(new PaymentConfirmation(true, "Payment is already confirmed.", List.of()));
+
+        orderPaymentService.verifyPayment("buyer-1", 22L, request);
+
+        verify(emailNotificationService, never()).sendOrderConfirmation(
+                org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.any());
+    }
+
+    @Test
     void signatureFailureDoesNotMarkOrderPaid() {
         var request = new RazorpayPaymentVerificationRequest("order_20", "pay_20", "invalid");
         when(razorpayGatewayService.verifyPayment("order_20", "pay_20", "invalid")).thenReturn(false);
@@ -90,5 +134,7 @@ class OrderPaymentServiceTest {
 
         assertEquals(HttpStatus.BAD_REQUEST, exception.getStatusCode());
         verify(customerOrderService, never()).confirmPayment(20L, "buyer-1", "order_20", "pay_20");
+        verify(emailNotificationService, never()).sendOrderConfirmation(org.mockito.ArgumentMatchers.anyString(),
+                org.mockito.ArgumentMatchers.any());
     }
 }

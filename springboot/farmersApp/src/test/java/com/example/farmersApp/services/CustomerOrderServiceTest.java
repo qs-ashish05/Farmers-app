@@ -7,12 +7,14 @@ import com.example.farmersApp.enums.Roles;
 import com.example.farmersApp.master.models.Address;
 import com.example.farmersApp.master.models.AppUser;
 import com.example.farmersApp.master.models.CartItem;
+import com.example.farmersApp.master.models.ContactDetails;
 import com.example.farmersApp.master.models.CustomerOrder;
 import com.example.farmersApp.master.models.CustomerOrderItem;
 import com.example.farmersApp.master.models.PaymentAttempt;
 import com.example.farmersApp.master.models.Product;
 import com.example.farmersApp.master.repositories.AppUserRepository;
 import com.example.farmersApp.master.repositories.CartItemRepository;
+import com.example.farmersApp.master.repositories.ContactDetailsRepository;
 import com.example.farmersApp.master.repositories.CustomerOrderItemRepository;
 import com.example.farmersApp.master.repositories.CustomerOrderRepository;
 import com.example.farmersApp.master.repositories.PaymentAttemptRepository;
@@ -26,11 +28,14 @@ import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
@@ -50,6 +55,9 @@ class CustomerOrderServiceTest {
     private CartItemRepository cartItemRepository;
 
     @Mock
+    private ContactDetailsRepository contactDetailsRepository;
+
+    @Mock
     private ProductRepository productRepository;
 
     @Mock
@@ -63,6 +71,123 @@ class CustomerOrderServiceTest {
 
     @InjectMocks
     private CustomerOrderService customerOrderService;
+
+    @Test
+    void farmerSalesIncludePartiesLocationsItemsAndPaymentDetails() {
+        AppUser farmer = AppUser.builder()
+                .userId("farmer-2")
+                .fullName("Farmer Name")
+                .role(Roles.FARMER)
+                .isActive(true)
+                .address(Address.builder()
+                        .line1("Farm Road")
+                        .line2("Farm Gate")
+                        .city("Nashik")
+                        .state("Maharashtra")
+                        .pincode("422001")
+                        .build())
+                .build();
+        CustomerOrder order = CustomerOrder.builder()
+                .id(900L)
+                .buyerUserId("buyer-1")
+                .sellerUserId("farmer-2")
+                .paymentAttemptId(700L)
+                .status(OrderStatus.SHIPPED)
+                .paymentStatus(PaymentStatus.PAID)
+                .totalAmount(new BigDecimal("40.00"))
+                .shippingLine1("12 Main Road")
+                .shippingLine2("Apartment 4")
+                .shippingCity("Pune")
+                .shippingState("Maharashtra")
+                .shippingPincode("411001")
+                .createdAt(LocalDateTime.of(2026, 12, 1, 10, 30))
+                .build();
+        CustomerOrderItem item = CustomerOrderItem.builder()
+                .orderId(900L)
+                .productId(12L)
+                .productName("Tomato")
+                .unit("kg")
+                .quantity(new BigDecimal("2.000"))
+                .unitPrice(new BigDecimal("20.00"))
+                .lineTotal(new BigDecimal("40.00"))
+                .confirmedDate(LocalDate.of(2026, 12, 1))
+                .confirmedTime(java.time.LocalTime.of(9, 5, 7))
+                .build();
+        PaymentAttempt attempt = PaymentAttempt.builder()
+                .id(700L)
+                .amount(new BigDecimal("85.00"))
+                .razorpayOrderId("rzp-order-700")
+                .razorpayPaymentId("rzp-payment-700")
+                .build();
+        when(appUserRepository.findById("farmer-2")).thenReturn(Optional.of(farmer));
+        when(appUserRepository.findAllById(List.of("buyer-1"))).thenReturn(List.of(buyer()));
+        when(customerOrderRepository.findAllBySellerUserIdOrderByCreatedAtDesc("farmer-2"))
+                .thenReturn(List.of(order));
+        when(contactDetailsRepository.findAllById(any())).thenReturn(List.of(
+                ContactDetails.builder().userId("farmer-2").emailId("farmer@example.com").phoneNumber("111").build(),
+                ContactDetails.builder().userId("buyer-1").emailId("buyer@example.com").phoneNumber("222").build()));
+        when(customerOrderItemRepository.findAllByOrderIdInOrderByOrderIdAscIdAsc(List.of(900L)))
+                .thenReturn(List.of(item));
+        when(paymentAttemptRepository.findAllById(List.of(700L))).thenReturn(List.of(attempt));
+
+        var response = customerOrderService.getFarmerSales("farmer-2", "farmer-2");
+
+        assertEquals(1, response.size());
+        assertEquals("Farmer Name", response.get(0).seller().fullName());
+        assertEquals("farmer@example.com", response.get(0).seller().email());
+        assertEquals("buyer-1", response.get(0).buyer().userId());
+        assertEquals("buyer@example.com", response.get(0).buyer().email());
+        assertEquals("Farm Road", response.get(0).pickupLocation().line1());
+        assertEquals("12 Main Road", response.get(0).deliveryLocation().line1());
+        assertEquals(new BigDecimal("40.00"), response.get(0).orderAmount());
+        assertEquals(new BigDecimal("85.00"), response.get(0).checkoutAmount());
+        assertEquals(PaymentStatus.PAID, response.get(0).paymentStatus());
+        assertEquals("rzp-payment-700", response.get(0).razorpayPaymentId());
+        assertEquals("Tomato", response.get(0).items().get(0).productName());
+        assertEquals(new BigDecimal("40.00"), response.get(0).items().get(0).lineTotal());
+        assertEquals(LocalDate.of(2026, 12, 1), response.get(0).items().get(0).confirmedDate());
+        assertEquals(java.time.LocalTime.of(9, 5, 7), response.get(0).items().get(0).confirmedTime());
+    }
+
+    @Test
+    void farmerSalesSupportManualOrdersWithoutPaymentAttempt() {
+        AppUser farmer = AppUser.builder()
+                .userId("farmer-2")
+                .role(Roles.FARMER)
+                .isActive(true)
+                .build();
+        CustomerOrder order = CustomerOrder.builder()
+                .id(901L)
+                .buyerUserId("buyer-1")
+                .sellerUserId("farmer-2")
+                .paymentStatus(PaymentStatus.PENDING_MANUAL)
+                .totalAmount(new BigDecimal("25.00"))
+                .build();
+        when(appUserRepository.findById("farmer-2")).thenReturn(Optional.of(farmer));
+        when(appUserRepository.findAllById(List.of("buyer-1"))).thenReturn(List.of(buyer()));
+        when(customerOrderRepository.findAllBySellerUserIdOrderByCreatedAtDesc("farmer-2"))
+                .thenReturn(List.of(order));
+        when(contactDetailsRepository.findAllById(any())).thenReturn(List.of());
+        when(customerOrderItemRepository.findAllByOrderIdInOrderByOrderIdAscIdAsc(List.of(901L)))
+                .thenReturn(List.of());
+
+        var response = customerOrderService.getFarmerSales("farmer-2", "farmer-2");
+
+        assertEquals(1, response.size());
+        assertEquals(new BigDecimal("25.00"), response.get(0).orderAmount());
+        assertNull(response.get(0).checkoutAmount());
+        assertNull(response.get(0).razorpayOrderId());
+        verify(paymentAttemptRepository, never()).findAllById(any());
+    }
+
+    @Test
+    void farmerCannotQuerySalesUsingAnotherUserId() {
+        ResponseStatusException exception = assertThrows(ResponseStatusException.class,
+                () -> customerOrderService.getFarmerSales("farmer-2", "farmer-3"));
+
+        assertEquals(HttpStatus.FORBIDDEN, exception.getStatusCode());
+        verify(customerOrderRepository, never()).findAllBySellerUserIdOrderByCreatedAtDesc(any());
+    }
 
     @Test
     void checkoutReservesStockCreatesPendingSellerOrderAndClearsCart() {
@@ -268,6 +393,42 @@ class CustomerOrderServiceTest {
 
         assertEquals(HttpStatus.CONFLICT, exception.getStatusCode());
         verify(customerOrderRepository, never()).save(any());
+    }
+
+    @Test
+    void confirmingSellerOrderRecordsDateAndTimeOnEveryOrderItem() {
+        CustomerOrder order = CustomerOrder.builder()
+                .id(900L)
+                .buyerUserId("buyer-1")
+                .sellerUserId("farmer-2")
+                .paymentStatus(PaymentStatus.PENDING_MANUAL)
+                .status(OrderStatus.PLACED)
+                .build();
+        CustomerOrderItem item = CustomerOrderItem.builder()
+                .orderId(900L)
+                .productId(12L)
+                .productName("Tomato")
+                .unit("kg")
+                .quantity(new BigDecimal("1.000"))
+                .unitPrice(new BigDecimal("20.00"))
+                .lineTotal(new BigDecimal("20.00"))
+                .build();
+        when(appUserRepository.findById("farmer-2")).thenReturn(Optional.of(
+                AppUser.builder().userId("farmer-2").role(Roles.FARMER).isActive(true).build()));
+        when(customerOrderRepository.findByIdAndSellerUserIdForUpdate(900L, "farmer-2"))
+                .thenReturn(Optional.of(order));
+        when(customerOrderItemRepository.findAllByOrderIdOrderByIdAsc(900L)).thenReturn(List.of(item));
+        when(customerOrderRepository.save(order)).thenReturn(order);
+        LocalDateTime beforeConfirmation = LocalDateTime.now();
+
+        var response = customerOrderService.updateSellerStatus("farmer-2", 900L, OrderStatus.CONFIRMED);
+
+        LocalDateTime recordedAt = item.getConfirmedDate().atTime(item.getConfirmedTime());
+        assertFalse(recordedAt.isBefore(beforeConfirmation));
+        assertFalse(recordedAt.isAfter(LocalDateTime.now()));
+        assertNotNull(response.items().get(0).confirmedDate());
+        assertNotNull(response.items().get(0).confirmedTime());
+        verify(customerOrderItemRepository).saveAll(List.of(item));
     }
 
     @Test

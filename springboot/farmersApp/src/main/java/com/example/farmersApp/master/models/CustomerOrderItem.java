@@ -4,6 +4,8 @@ import jakarta.persistence.*;
 import lombok.*;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.LocalTime;
 
 @Entity
 @Table(name = "customer_order_item", indexes = @Index(name = "idx_order_item_order_id", columnList = "order_id"))
@@ -38,4 +40,10 @@ public class CustomerOrderItem {
 
     @Column(name = "line_total", nullable = false, precision = 12, scale = 2)
     private BigDecimal lineTotal;
+
+    @Column(name = "confirmed_date")
+    private LocalDate confirmedDate;
+
+    @Column(name = "confirmed_time")
+    private LocalTime confirmedTime;
 }

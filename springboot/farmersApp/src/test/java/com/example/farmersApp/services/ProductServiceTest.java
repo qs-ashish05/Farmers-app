@@ -217,7 +217,7 @@ class ProductServiceTest {
                 .build();
         when(appUserRepository.findById("buyer-123")).thenReturn(Optional.of(buyer));
         when(productRepository.searchCatalog(
-                isNull(), isNull(), isNull(), eq("Pune"), eq("Maharashtra"), isNull(),
+                eq(""), eq(""), eq(""), eq("Pune"), eq("Maharashtra"), eq(""),
                 isNull(), isNull(), eq(false), any(Pageable.class)))
                 .thenReturn(new PageImpl<>(List.of()));
 
@@ -226,7 +226,7 @@ class ProductServiceTest {
                 null, null, false, true, 0, 20, "updatedAt", "desc");
 
         verify(productRepository).searchCatalog(
-                isNull(), isNull(), isNull(), eq("Pune"), eq("Maharashtra"), isNull(),
+                eq(""), eq(""), eq(""), eq("Pune"), eq("Maharashtra"), eq(""),
                 isNull(), isNull(), eq(false), any(Pageable.class));
     }
 

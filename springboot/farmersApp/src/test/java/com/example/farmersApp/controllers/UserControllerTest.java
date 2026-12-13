@@ -1,5 +1,6 @@
 package com.example.farmersApp.controllers;
 
+import com.example.farmersApp.dtos.UserAddressUpdateRequest;
 import com.example.farmersApp.dtos.UserInformationResponse;
 import com.example.farmersApp.enums.Roles;
 import com.example.farmersApp.services.UserProfileService;
@@ -61,5 +62,31 @@ class UserControllerTest {
 
         assertEquals(HttpStatus.OK, response.getStatusCode());
         verify(userProfileService).getUserInformation("buyer@example.com");
+    }
+
+    @Test
+    void userCanUpdateTheirOwnAddress() {
+        UserInformationResponse updatedProfile = new UserInformationResponse(
+                "buyer@example.com", Roles.USER, "Buyer", "buyer@example.com", null,
+                "ADDR-123", "New Road", null, "New State", "New City", "54321");
+        UserAddressUpdateRequest request = new UserAddressUpdateRequest(
+                "New Road", null, "New State", "New City", "54321");
+        when(userProfileService.updateUserAddress("buyer@example.com", request))
+                .thenReturn(Optional.of(updatedProfile));
+
+        var response = userController.updateUserAddress(request, "buyer@example.com", Roles.USER);
+
+        assertEquals(HttpStatus.OK, response.getStatusCode());
+        assertEquals(updatedProfile, response.getBody());
+    }
+
+    @Test
+    void farmerCannotUseUserAddressUpdateEndpoint() {
+        var response = userController.updateUserAddress(
+                new UserAddressUpdateRequest("Road", null, "State", "City", "12345"),
+                "farmer-123", Roles.FARMER);
+
+        assertEquals(HttpStatus.FORBIDDEN, response.getStatusCode());
+        verifyNoInteractions(userProfileService);
     }
 }

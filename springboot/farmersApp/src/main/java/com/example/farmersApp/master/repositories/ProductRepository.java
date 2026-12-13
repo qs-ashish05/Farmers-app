@@ -25,13 +25,13 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
             select p from Product p
             left join p.owner seller
             left join seller.address sellerAddress
-            where (:search is null or lower(p.name) like lower(concat('%', :search, '%'))
+            where (:search = '' or lower(p.name) like lower(concat('%', :search, '%'))
                 or lower(coalesce(p.description, '')) like lower(concat('%', :search, '%')))
-              and (:category is null or lower(p.category) = lower(:category))
-              and (:productType is null or lower(coalesce(p.productType, p.category)) = lower(:productType))
-              and (:city is null or lower(sellerAddress.city) = lower(:city))
-              and (:state is null or lower(sellerAddress.state) = lower(:state))
-              and (:pincode is null or lower(sellerAddress.pincode) = lower(:pincode))
+              and (:category = '' or lower(p.category) = lower(:category))
+              and (:productType = '' or lower(coalesce(p.productType, p.category)) = lower(:productType))
+              and (:city = '' or lower(sellerAddress.city) = lower(:city))
+              and (:state = '' or lower(sellerAddress.state) = lower(:state))
+              and (:pincode = '' or lower(sellerAddress.pincode) = lower(:pincode))
               and (:minimumPrice is null or p.price >= :minimumPrice)
               and (:maximumPrice is null or p.price <= :maximumPrice)
               and (:inStock = false or p.quantity > 0)
@@ -40,13 +40,13 @@ public interface ProductRepository extends JpaRepository<Product, Long> {
             select count(p) from Product p
             left join p.owner seller
             left join seller.address sellerAddress
-            where (:search is null or lower(p.name) like lower(concat('%', :search, '%'))
+            where (:search = '' or lower(p.name) like lower(concat('%', :search, '%'))
                 or lower(coalesce(p.description, '')) like lower(concat('%', :search, '%')))
-              and (:category is null or lower(p.category) = lower(:category))
-              and (:productType is null or lower(coalesce(p.productType, p.category)) = lower(:productType))
-              and (:city is null or lower(sellerAddress.city) = lower(:city))
-              and (:state is null or lower(sellerAddress.state) = lower(:state))
-              and (:pincode is null or lower(sellerAddress.pincode) = lower(:pincode))
+              and (:category = '' or lower(p.category) = lower(:category))
+              and (:productType = '' or lower(coalesce(p.productType, p.category)) = lower(:productType))
+              and (:city = '' or lower(sellerAddress.city) = lower(:city))
+              and (:state = '' or lower(sellerAddress.state) = lower(:state))
+              and (:pincode = '' or lower(sellerAddress.pincode) = lower(:pincode))
               and (:minimumPrice is null or p.price >= :minimumPrice)
               and (:maximumPrice is null or p.price <= :maximumPrice)
               and (:inStock = false or p.quantity > 0)

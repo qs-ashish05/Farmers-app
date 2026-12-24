@@ -131,11 +131,9 @@ const Login = ({ isHome = false }) => {
 
           <div className="home-brand">
             <span className="home-brand-mark" aria-hidden="true">
-              <svg viewBox="0 0 32 32" focusable="false">
-                <path d="M16 26V15m0 5c-5 0-8-3-8-8 5 0 8 3 8 8Zm0-4c0-5 3-8 8-8 0 5-3 8-8 8Z" />
-              </svg>
+              <img className="amkura-brand-logo" src="/Icon.jpeg" alt="" />
             </span>
-            <span>HarvestLink</span>
+            <span>AMKURA</span>
           </div>
 
           <div className="home-intro-copy">
@@ -185,7 +183,7 @@ const Login = ({ isHome = false }) => {
             <p className="home-login-description">Enter your details to continue to your space.</p>
             {loginForm}
             <div className="home-register-links">
-              <p>New to HarvestLink? <Link to="/register">Start registration</Link></p>
+              <p>New to AMKURA? <Link to="/register">Start registration</Link></p>
               <p>Looking to create an account? <Link to="/signup">Sign up</Link></p>
             </div>
             <Link to="/registration-status" className="home-status-link">

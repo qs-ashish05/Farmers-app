@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import {
   addProductImages,
   changePassword,
@@ -641,12 +641,12 @@ const FarmerDashboard = () => {
   return (
     <main className="farmer-page">
       <header className="farmer-header">
-        <div className="farmer-header-copy">
-          <span className="farmer-header-eyebrow">FARMER WORKSPACE</span>
-          <h1>Product studio</h1>
-          <p>Manage your harvest and bring it to more buyers.</p>
-        </div>
+        <Link to="/" className="farmer-brand" aria-label="AMKURA home">
+          <img className="amkura-brand-logo" src="/Icon.jpeg" alt="" />
+          <span>AMKURA</span>
+        </Link>
         <div className="farmer-account">
+          <span className="farmer-session-label"><i aria-hidden="true" /> Farmer workspace</span>
           <div className="farmer-profile-wrap" ref={profileWrap}>
             <button
               type="button"
@@ -751,11 +751,7 @@ const FarmerDashboard = () => {
               </section>
             )}
           </div>
-          <span className="farmer-account-info">
-            <strong>{firstName}</strong>
-            <small>Farmer</small>
-          </span>
-          <button type="button" className="btn btn-back" onClick={handleLogout}>Log out</button>
+          <button type="button" className="farmer-logout-button" onClick={handleLogout}>Log out</button>
         </div>
       </header>
 

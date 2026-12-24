@@ -39,9 +39,9 @@ const RegistrationStatus = () => {
   return (
     <main className="registration-page registration-status-page">
       <nav className="registration-topbar" aria-label="Main navigation">
-        <Link className="registration-brand" to="/">
-          <span className="registration-brand-mark" aria-hidden="true">H</span>
-          <span>HarvestLink</span>
+        <Link className="registration-brand" to="/" aria-label="AMKURA home">
+          <img className="amkura-brand-logo" src="/Icon.jpeg" alt="" />
+          <span>AMKURA</span>
         </Link>
         <Link className="registration-back" to="/">&larr; Back to home</Link>
       </nav>
@@ -52,7 +52,7 @@ const RegistrationStatus = () => {
           <span className="registration-orbit registration-orbit-two" aria-hidden="true" />
           <span className="registration-eyebrow">A CLEAR VIEW OF WHAT COMES NEXT</span>
           <h1 id="status-intro-title">Your application, with a little more clarity.</h1>
-          <p>Keep track of your place in the HarvestLink marketplace and see the latest update on your registration request.</p>
+          <p>Keep track of your place in the AMKURA marketplace and see the latest update on your registration request.</p>
 
           <div className="registration-points">
             <div>

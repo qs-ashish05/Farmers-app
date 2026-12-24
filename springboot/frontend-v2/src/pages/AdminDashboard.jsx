@@ -634,7 +634,7 @@ const AdminDashboard = () => {
       <div className="admin-feature-illustration" aria-hidden="true"><span>＋</span><i /><i /><i /></div>
       <div className="admin-feature-copy">
         <span className="admin-section-kicker">ACCOUNT ONBOARDING</span>
-        <h2 id="admin-user-title">Create a HarvestLink user</h2>
+        <h2 id="admin-user-title">Create an AMKURA user</h2>
         <p>Start the secure buyer signup flow. The new user enters their profile details and verifies their contact with an OTP before account credentials are issued.</p>
         <ul className="admin-onboarding-list">
           <li><span>01</span> Collect user and contact details</li>
@@ -678,7 +678,7 @@ const AdminDashboard = () => {
   return (
     <div className="admin-dashboard">
       <header className="admin-topbar">
-        <Link to="/" className="admin-brand" aria-label="HarvestLink home"><span className="admin-brand-mark">H</span><span>HarvestLink</span></Link>
+        <Link to="/" className="admin-brand" aria-label="AMKURA home"><img className="amkura-brand-logo" src="/Icon.jpeg" alt="" /><span>AMKURA</span></Link>
         <div className="admin-topbar-actions">
           <span className="admin-session-label"><i aria-hidden="true" /> Admin workspace</span>
           <button type="button" className="admin-logout-button" onClick={handleLogout}>Log out</button>

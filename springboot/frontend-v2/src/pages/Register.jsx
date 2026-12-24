@@ -1,7 +1,8 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { getRequestStatusByPan, submitRegistration } from "../services/api";
 import { lookupIfsc } from "../services/ifsc";
+import { getLocationCities, getLocationDistricts, getLocationPincodes, getLocationStates } from "../services/location";
 import { OtpVerificationPanel } from "./VerifyOtp";
 
 const MAX_FILE_SIZE = 3 * 1024 * 1024;
@@ -34,8 +35,98 @@ const RegistrationField = ({ label, required = false, className = "", children, 
   </label>
 );
 
+const LocationAddressFields = ({
+  form,
+  states,
+  districts,
+  cities,
+  pincodes,
+  selectedDistrict,
+  selectedCity,
+  isOtherCity,
+  isOtherPincode,
+  locationLoading,
+  locationErrors,
+  handleStateChange,
+  handleDistrictChange,
+  handleCityChange,
+  handlePincodeChange,
+  handleChange,
+  retryLocations,
+}) => {
+  const hasLocationError = Object.values(locationErrors).some(Boolean);
+
+  return (
+    <div className="registration-fields registration-location-fields">
+      <label className="registration-field">
+        <span className="registration-field-label">State<i aria-hidden="true">*</i></span>
+        <select name="state" value={form.state} onChange={handleStateChange} autoComplete="address-level1" required disabled={locationLoading.states}>
+          <option value=""></option>
+          {states.map((state) => <option key={state} value={state}>{state}</option>)}
+        </select>
+        {locationErrors.states && <small className="registration-field-error" role="alert">{locationErrors.states}</small>}
+      </label>
+
+      <label className="registration-field">
+        <span className="registration-field-label">District<i aria-hidden="true">*</i></span>
+        <select value={selectedDistrict} onChange={handleDistrictChange} autoComplete="address-level2" required disabled={!form.state || locationLoading.districts}>
+          <option value=""></option>
+          {districts.map((district) => <option key={district} value={district}>{district}</option>)}
+        </select>
+        {locationErrors.districts && <small className="registration-field-error" role="alert">{locationErrors.districts}</small>}
+      </label>
+
+      <label className="registration-field">
+        <span className="registration-field-label">City<i aria-hidden="true">*</i></span>
+        {isOtherCity ? (
+          <input name="city" value={form.city} onChange={handleChange} autoComplete="address-level2" maxLength={100} placeholder="Enter city name" required />
+        ) : (
+          <select value={selectedCity} onChange={handleCityChange} autoComplete="address-level2" required disabled={!selectedDistrict || locationLoading.cities}>
+            <option value=""></option>
+            {cities.map((city) => <option key={city} value={city}>{city}</option>)}
+            <option value="OTHER">Other</option>
+          </select>
+        )}
+        {locationErrors.cities && <small className="registration-field-error" role="alert">{locationErrors.cities}</small>}
+      </label>
+
+      <label className="registration-field">
+        <span className="registration-field-label">Pincode<i aria-hidden="true">*</i></span>
+        {isOtherCity || isOtherPincode ? (
+          <input name="pincode" value={form.pincode} onChange={handleChange} inputMode="numeric" autoComplete="postal-code" maxLength={20} placeholder="Enter pincode" required />
+        ) : (
+          <select name="pincode" value={form.pincode} onChange={handlePincodeChange} autoComplete="postal-code" required disabled={!selectedCity || locationLoading.pincodes}>
+            <option value=""></option>
+            {pincodes.map((pincode) => <option key={pincode} value={pincode}>{pincode}</option>)}
+            <option value="OTHER">Other</option>
+          </select>
+        )}
+        {locationErrors.pincodes && <small className="registration-field-error" role="alert">{locationErrors.pincodes}</small>}
+      </label>
+
+      {hasLocationError && (
+        <div className="registration-location-error" role="alert">
+          <span>Some location options could not be loaded.</span>
+          <button type="button" onClick={retryLocations}>Retry</button>
+        </div>
+      )}
+    </div>
+  );
+};
+
 const Register = ({ initialRole = "FARMER" }) => {
   const [form, setForm] = useState(() => createInitialForm(initialRole));
+  const [states, setStates] = useState([]);
+  const [districts, setDistricts] = useState([]);
+  const [cities, setCities] = useState([]);
+  const [pincodes, setPincodes] = useState([]);
+  const [selectedDistrict, setSelectedDistrict] = useState("");
+  const [selectedCity, setSelectedCity] = useState("");
+  const [isOtherCity, setIsOtherCity] = useState(false);
+  const [isOtherPincode, setIsOtherPincode] = useState(false);
+  const [locationRetry, setLocationRetry] = useState(0);
+  const [locationLoading, setLocationLoading] = useState({ states: true, districts: false, cities: false, pincodes: false });
+  const [locationErrors, setLocationErrors] = useState({ states: "", districts: "", cities: "", pincodes: "" });
   const [panDocument, setPanDocument] = useState(null);
   const [bankDocument, setBankDocument] = useState(null);
   const [panDocError, setPanDocError] = useState("");
@@ -52,10 +143,86 @@ const Register = ({ initialRole = "FARMER" }) => {
   const ifscRequestId = useRef(0);
   const isFarmer = form.role === "FARMER";
 
+  useEffect(() => {
+    const controller = new AbortController();
+    getLocationStates(controller.signal)
+      .then(setStates)
+      .catch((locationError) => {
+        if (!controller.signal.aborted) {
+          setStates([]);
+          setLocationErrors((current) => ({ ...current, states: locationError.message || "Could not load states." }));
+        }
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setLocationLoading((current) => ({ ...current, states: false }));
+      });
+    return () => controller.abort();
+  }, [locationRetry]);
+
+  useEffect(() => {
+    if (!form.state) return undefined;
+    const controller = new AbortController();
+    getLocationDistricts(form.state, controller.signal)
+      .then(setDistricts)
+      .catch((locationError) => {
+        if (!controller.signal.aborted) {
+          setDistricts([]);
+          setLocationErrors((current) => ({ ...current, districts: locationError.message || "Could not load districts." }));
+        }
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setLocationLoading((current) => ({ ...current, districts: false }));
+      });
+    return () => controller.abort();
+  }, [form.state, locationRetry]);
+
+  useEffect(() => {
+    if (!selectedDistrict) return undefined;
+    const controller = new AbortController();
+    getLocationCities(selectedDistrict, controller.signal)
+      .then(setCities)
+      .catch((locationError) => {
+        if (!controller.signal.aborted) {
+          setCities([]);
+          setLocationErrors((current) => ({ ...current, cities: locationError.message || "Could not load cities." }));
+        }
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setLocationLoading((current) => ({ ...current, cities: false }));
+      });
+    return () => controller.abort();
+  }, [selectedDistrict, locationRetry]);
+
+  useEffect(() => {
+    if (!selectedCity || isOtherCity) return undefined;
+    const controller = new AbortController();
+    getLocationPincodes(selectedCity, controller.signal)
+      .then(setPincodes)
+      .catch((locationError) => {
+        if (!controller.signal.aborted) {
+          setPincodes([]);
+          setLocationErrors((current) => ({ ...current, pincodes: locationError.message || "Could not load pincodes." }));
+        }
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setLocationLoading((current) => ({ ...current, pincodes: false }));
+      });
+    return () => controller.abort();
+  }, [selectedCity, isOtherCity, locationRetry]);
+
   const handleRoleChange = (event) => {
     const role = event.target.value;
     ifscRequestId.current += 1;
     setForm(createInitialForm(role));
+    setSelectedDistrict("");
+    setSelectedCity("");
+    setIsOtherCity(false);
+    setIsOtherPincode(false);
+    setDistricts([]);
+    setCities([]);
+    setPincodes([]);
+    setLocationLoading((current) => ({ ...current, districts: false, cities: false, pincodes: false }));
+    setLocationErrors({ states: "", districts: "", cities: "", pincodes: "" });
     setPanDocument(null);
     setBankDocument(null);
     setPanDocError("");
@@ -80,6 +247,62 @@ const Register = ({ initialRole = "FARMER" }) => {
       setBankDetails(null);
     }
     if (name === "panNumber") setPanError("");
+  };
+
+  const handleStateChange = (event) => {
+    const state = event.target.value;
+    setForm((current) => ({ ...current, state, city: "", pincode: "" }));
+    setSelectedDistrict("");
+    setSelectedCity("");
+    setIsOtherCity(false);
+    setIsOtherPincode(false);
+    setDistricts([]);
+    setCities([]);
+    setPincodes([]);
+    setLocationLoading((current) => ({ ...current, districts: Boolean(state), cities: false, pincodes: false }));
+    setLocationErrors((current) => ({ ...current, districts: "", cities: "", pincodes: "" }));
+  };
+
+  const handleDistrictChange = (event) => {
+    setSelectedDistrict(event.target.value);
+    setSelectedCity("");
+    setIsOtherCity(false);
+    setIsOtherPincode(false);
+    setForm((current) => ({ ...current, city: "", pincode: "" }));
+    setCities([]);
+    setPincodes([]);
+    setLocationLoading((current) => ({ ...current, cities: Boolean(event.target.value), pincodes: false }));
+    setLocationErrors((current) => ({ ...current, cities: "", pincodes: "" }));
+  };
+
+  const handleCityChange = (event) => {
+    const city = event.target.value;
+    const otherCity = city === "OTHER";
+    setSelectedCity(otherCity ? "" : city);
+    setIsOtherCity(otherCity);
+    setIsOtherPincode(otherCity);
+    setForm((current) => ({ ...current, city: otherCity ? "" : city, pincode: "" }));
+    setPincodes([]);
+    setLocationLoading((current) => ({ ...current, pincodes: Boolean(city) && !otherCity }));
+    setLocationErrors((current) => ({ ...current, pincodes: "" }));
+  };
+
+  const handlePincodeChange = (event) => {
+    const pincode = event.target.value;
+    const otherPincode = pincode === "OTHER";
+    setIsOtherPincode(otherPincode);
+    setForm((current) => ({ ...current, pincode: otherPincode ? "" : pincode }));
+  };
+
+  const retryLocations = () => {
+    setLocationErrors({ states: "", districts: "", cities: "", pincodes: "" });
+    setLocationLoading({
+      states: true,
+      districts: Boolean(form.state),
+      cities: Boolean(selectedDistrict),
+      pincodes: Boolean(selectedCity) && !isOtherCity,
+    });
+    setLocationRetry((current) => current + 1);
   };
 
   const handlePanBlur = async () => {
@@ -160,6 +383,10 @@ const Register = ({ initialRole = "FARMER" }) => {
   const handleSubmit = async (event) => {
     event.preventDefault();
     setError("");
+    if (!form.state || !selectedDistrict || !form.city.trim() || !form.pincode.trim()) {
+      setError("Please complete your address details before continuing.");
+      return;
+    }
     if (isFarmer) {
       if (panError) {
         setError("Please correct the PAN details before continuing.");
@@ -203,6 +430,7 @@ const Register = ({ initialRole = "FARMER" }) => {
       setOtpDetails({
         requestId: data.requestId,
         emailId: form.emailId.trim(),
+        isFarmer,
         isSignup: !isFarmer,
         userId: data.userId || form.emailId.trim(),
         temporaryPassword: data.temporaryPassword,
@@ -229,9 +457,9 @@ const Register = ({ initialRole = "FARMER" }) => {
   return (
     <main className="registration-page">
       <header className="registration-topbar">
-        <Link to="/" className="registration-brand" aria-label="HarvestLink home">
-          <span className="registration-brand-mark" aria-hidden="true">✦</span>
-          <span>HarvestLink</span>
+        <Link to="/" className="registration-brand" aria-label="AMKURA home">
+          <img className="amkura-brand-logo" src="/Icon.jpeg" alt="" />
+          <span>AMKURA</span>
         </Link>
         <Link to="/" className="registration-back">&larr; Back to home</Link>
       </header>
@@ -246,9 +474,9 @@ const Register = ({ initialRole = "FARMER" }) => {
               : "Create a buyer profile to discover local produce and connect with the people who grow it."}
           </p>
           <div className="registration-points">
-            <div><span>01</span><p><strong>A profile built for your role</strong><small>Only the details your account needs.</small></p></div>
-            <div><span>02</span><p><strong>A more direct route to market</strong><small>Keep your marketplace activity in one place.</small></p></div>
-            <div><span>03</span><p><strong>Email verification</strong><small>Confirm your registration securely.</small></p></div>
+            <div><span>01</span><p><strong>Choose your account type</strong><small>Select Farmer or User / Buyer in the form.</small></p></div>
+            <div><span>02</span><p><strong>{isFarmer ? "Keep your details ready" : "Add your delivery area"}</strong><small>{isFarmer ? "Have your PAN, bank account and IFSC handy." : "Enter the contact and address buyers use."}</small></p></div>
+            <div><span>03</span><p><strong>Verify your email</strong><small>We’ll send a four-digit code after you submit.</small></p></div>
           </div>
           <div className="registration-orbit registration-orbit-one" aria-hidden="true" />
           <div className="registration-orbit registration-orbit-two" aria-hidden="true" />
@@ -309,13 +537,29 @@ const Register = ({ initialRole = "FARMER" }) => {
 
                 <section className="registration-section" aria-labelledby="farmer-address-title">
                   <div className="registration-section-heading"><span>03</span><div><h3 id="farmer-address-title">Farm address</h3><p>Where your produce begins its journey.</p></div></div>
-                  <div className="registration-fields">
+                  <div className="registration-fields registration-address-lines">
                     <RegistrationField label="Address line 1" name="adrcLine1" value={form.adrcLine1} onChange={handleChange} autoComplete="address-line1" maxLength={200} required />
                     <RegistrationField label="Address line 2" name="adrcLine2" value={form.adrcLine2} onChange={handleChange} autoComplete="address-line2" maxLength={200} />
-                    <RegistrationField label="City" name="city" value={form.city} onChange={handleChange} autoComplete="address-level2" maxLength={100} required />
-                    <RegistrationField label="State" name="state" value={form.state} onChange={handleChange} autoComplete="address-level1" maxLength={100} required />
-                    <RegistrationField label="Pincode" name="pincode" value={form.pincode} onChange={handleChange} autoComplete="postal-code" maxLength={20} required />
                   </div>
+                  <LocationAddressFields
+                    form={form}
+                    states={states}
+                    districts={districts}
+                    cities={cities}
+                    pincodes={pincodes}
+                    selectedDistrict={selectedDistrict}
+                    selectedCity={selectedCity}
+                    isOtherCity={isOtherCity}
+                    isOtherPincode={isOtherPincode}
+                    locationLoading={locationLoading}
+                    locationErrors={locationErrors}
+                    handleStateChange={handleStateChange}
+                    handleDistrictChange={handleDistrictChange}
+                    handleCityChange={handleCityChange}
+                    handlePincodeChange={handlePincodeChange}
+                    handleChange={handleChange}
+                    retryLocations={retryLocations}
+                  />
                 </section>
 
                 <section className="registration-section" aria-labelledby="farmer-bank-title">
@@ -358,13 +602,29 @@ const Register = ({ initialRole = "FARMER" }) => {
 
                 <section className="registration-section" aria-labelledby="buyer-address-title">
                   <div className="registration-section-heading"><span>02</span><div><h3 id="buyer-address-title">Delivery area</h3><p>Let us know where you’re looking for fresh produce.</p></div></div>
-                  <div className="registration-fields">
+                  <div className="registration-fields registration-address-lines">
                     <RegistrationField label="Address line 1" name="adrcLine1" value={form.adrcLine1} onChange={handleChange} autoComplete="address-line1" maxLength={200} required />
                     <RegistrationField label="Address line 2" name="adrcLine2" value={form.adrcLine2} onChange={handleChange} autoComplete="address-line2" maxLength={200} />
-                    <RegistrationField label="City" name="city" value={form.city} onChange={handleChange} autoComplete="address-level2" maxLength={100} required />
-                    <RegistrationField label="State" name="state" value={form.state} onChange={handleChange} autoComplete="address-level1" maxLength={100} required />
-                    <RegistrationField label="Pincode" name="pincode" value={form.pincode} onChange={handleChange} autoComplete="postal-code" maxLength={20} required />
                   </div>
+                  <LocationAddressFields
+                    form={form}
+                    states={states}
+                    districts={districts}
+                    cities={cities}
+                    pincodes={pincodes}
+                    selectedDistrict={selectedDistrict}
+                    selectedCity={selectedCity}
+                    isOtherCity={isOtherCity}
+                    isOtherPincode={isOtherPincode}
+                    locationLoading={locationLoading}
+                    locationErrors={locationErrors}
+                    handleStateChange={handleStateChange}
+                    handleDistrictChange={handleDistrictChange}
+                    handleCityChange={handleCityChange}
+                    handlePincodeChange={handlePincodeChange}
+                    handleChange={handleChange}
+                    retryLocations={retryLocations}
+                  />
                 </section>
               </>
             )}
@@ -379,7 +639,7 @@ const Register = ({ initialRole = "FARMER" }) => {
             </div>
           </form>
 
-          <p className="registration-card-footer">Already registered? <Link to="/">Sign in to HarvestLink</Link></p>
+          <p className="registration-card-footer">Already registered? <Link to="/">Sign in to AMKURA</Link></p>
         </section>
         )}
       </div>

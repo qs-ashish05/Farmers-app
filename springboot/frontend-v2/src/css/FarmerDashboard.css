@@ -366,15 +366,22 @@
   max-width: none;
   min-height: 100vh;
   margin: 0 auto;
-  padding: 34px 0 64px;
+  padding: 0 0 64px;
   color: #23372a;
 }
 
 .farmer-header {
+  position: relative;
+  z-index: 2;
+  width: 100vw;
+  min-height: 76px;
   align-items: center;
-  margin-bottom: 25px;
-  padding-bottom: 20px;
-  border-bottom: 1px solid #dfe8de;
+  margin: 0 calc(50% - 50vw) 25px;
+  padding: 14px max(24px, calc((100vw - 1420px) / 2));
+  border-bottom: 1px solid rgb(117 157 113 / 25%);
+  background: linear-gradient(110deg, rgb(224 242 222 / 88%), rgb(201 229 199 / 78%) 56%, rgb(228 241 220 / 88%));
+  box-shadow: 0 8px 26px rgb(48 89 53 / 9%);
+  backdrop-filter: blur(14px);
 }
 
 .farmer-header-eyebrow,
@@ -1861,4 +1868,130 @@
   .farmer-sale-detail-section { padding: 13px; }
   .farmer-sale-detail-grid { grid-template-columns: minmax(0, 1fr); }
   .farmer-sale-detail-grid .farmer-sale-wide-field { grid-column: auto; }
+}
+
+.farmer-header {
+  position: relative;
+  z-index: 2;
+  width: 100vw;
+  min-height: 76px;
+  margin: 0 calc(50% - 50vw) 25px;
+  padding: 14px max(24px, calc((100vw - 1420px) / 2));
+  border-bottom: 1px solid rgb(117 157 113 / 25%);
+  background: linear-gradient(110deg, rgb(224 242 222 / 88%), rgb(201 229 199 / 78%) 56%, rgb(228 241 220 / 88%));
+  box-shadow: 0 8px 26px rgb(48 89 53 / 9%);
+  backdrop-filter: blur(14px);
+}
+
+.farmer-header-copy {
+  position: relative;
+  z-index: 1;
+}
+
+.farmer-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 11px;
+  color: #214a31;
+  font-size: 21px;
+  font-weight: 800;
+  letter-spacing: -0.05em;
+  text-decoration: none;
+}
+
+.farmer-brand .amkura-brand-logo {
+  width: 38px;
+  height: 38px;
+}
+
+.farmer-session-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: #456b4b;
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.farmer-session-label i {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #4a925b;
+  box-shadow: 0 0 0 4px rgb(72 145 87 / 14%);
+}
+
+.farmer-account {
+  position: relative;
+  z-index: 1;
+}
+
+.farmer-avatar {
+  border: 1px solid #d6e5d5;
+  background: #fff;
+  color: #326242;
+}
+
+.farmer-logout-button {
+  padding: 9px 14px;
+  border: 1px solid rgb(55 100 59 / 24%);
+  border-radius: 9px;
+  background: rgb(255 255 255 / 48%);
+  color: #31593a;
+  cursor: pointer;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  transition: background 160ms ease, border-color 160ms ease;
+}
+
+.farmer-logout-button:hover {
+  border-color: rgb(55 100 59 / 43%);
+  background: rgb(255 255 255 / 75%);
+}
+
+.farmer-logout-button:focus-visible {
+  outline: 3px solid rgb(72 145 87 / 24%);
+  outline-offset: 2px;
+}
+
+@media (max-width: 600px) {
+  .farmer-page {
+    padding-top: 0;
+  }
+
+  .farmer-header {
+    align-items: center;
+    flex-direction: row;
+    flex-wrap: nowrap;
+    gap: 12px;
+    padding: 12px 16px;
+  }
+
+  .farmer-account {
+    width: auto;
+    flex-wrap: nowrap;
+    margin-left: auto;
+    gap: 7px;
+  }
+
+  .farmer-profile-panel {
+    right: 0;
+    left: auto;
+  }
+
+  .farmer-session-label {
+    font-size: 10px;
+  }
+
+  .farmer-logout-button {
+    padding: 8px 10px;
+    font-size: 12px;
+  }
+}
+
+@media (max-width: 420px) {
+  .farmer-session-label {
+    display: none;
+  }
 }

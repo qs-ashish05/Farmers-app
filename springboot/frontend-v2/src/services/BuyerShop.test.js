@@ -32,3 +32,29 @@ test("searchBuyerCatalog finds matching products across all catalog pages", asyn
   assert.equal(result.totalElements, 1);
   assert.equal(result.products[0].productId, 2);
 });
+
+test("searchBuyerCatalog fuzzy-matches product names only", async () => {
+  const products = [
+    { productId: 1, name: "Golden Apple", description: "Fresh orchard fruit" },
+    { productId: 2, name: "Golden Mango", description: "Sweet apple flavor" },
+    { productId: 3, name: "Pear", description: "Golden apple" },
+  ];
+  const loadPage = async () => ({ products, totalPages: 1 });
+
+  const result = await searchBuyerCatalog({ search: "glden aplpe" }, 0, 20, loadPage);
+
+  assert.deepEqual(result.products.map((product) => product.productId), [1]);
+  assert.equal(result.totalElements, 1);
+});
+
+test("searchBuyerCatalog matches partial product-name words", async () => {
+  const products = [
+    { productId: 1, name: "Red Tomato" },
+    { productId: 2, name: "Green Apple" },
+  ];
+  const loadPage = async () => ({ products, totalPages: 1 });
+
+  const result = await searchBuyerCatalog({ search: "tom" }, 0, 20, loadPage);
+
+  assert.deepEqual(result.products.map((product) => product.productId), [1]);
+});

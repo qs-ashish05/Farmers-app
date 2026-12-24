@@ -1567,3 +1567,56 @@
     transition-duration: 0.01ms !important;
   }
 }
+
+.admin-dashboard {
+  background:
+    radial-gradient(ellipse at 88% 2%, rgb(213 229 199 / 45%), transparent 29%),
+    #f5f7f1;
+}
+
+.admin-topbar {
+  border-bottom: 0;
+  background: linear-gradient(125deg, #173b2a 0%, #24553a 57%, #407349 100%);
+  box-shadow: 0 10px 30px rgb(34 69 44 / 12%);
+}
+
+.admin-brand {
+  color: #fffdf2;
+}
+
+.admin-brand .amkura-brand-logo {
+  width: 38px;
+  height: 38px;
+}
+
+.admin-session-label {
+  color: #e1ebd2;
+}
+
+.admin-session-label i {
+  background: #b6d38e;
+  box-shadow: 0 0 0 4px rgb(232 242 215 / 18%);
+}
+
+.admin-logout-button {
+  border-color: rgb(239 245 228 / 55%);
+  color: #183b2a;
+  background: #e4edcf;
+}
+
+.admin-logout-button:hover {
+  border-color: #f3f5df;
+  background: #f3f5df;
+}
+
+@media (max-width: 740px) {
+  .admin-topbar {
+    padding: 12px 20px;
+  }
+}
+
+@media (max-width: 540px) {
+  .admin-topbar {
+    padding: 11px 15px;
+  }
+}

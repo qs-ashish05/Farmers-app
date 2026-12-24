@@ -1,0 +1,153 @@
+.registration-brand .amkura-brand-logo {
+  width: 36px;
+  height: 36px;
+}
+
+.registration-page .registration-location-fields {
+  margin-top: 15px;
+}
+
+.registration-page .registration-field select {
+  width: 100%;
+  min-width: 0;
+  min-height: 43px;
+  padding: 10px 12px;
+  border: 1px solid #dce3d9;
+  border-radius: 8px;
+  outline: none;
+  color: #26372a;
+  background: #fff;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 400;
+  transition: border-color 150ms ease, box-shadow 150ms ease;
+}
+
+.registration-page .registration-field select:focus {
+  border-color: #6a9565;
+  box-shadow: 0 0 0 3px rgb(106 149 101 / 14%);
+}
+
+.registration-page .registration-field select:disabled {
+  color: #899187;
+  background: #f5f7f3;
+  cursor: wait;
+}
+
+.registration-page .registration-location-error {
+  display: flex;
+  grid-column: 1 / -1;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  color: #a63d35;
+  font-size: 11px;
+  font-weight: 400;
+}
+
+.registration-page .registration-location-error button {
+  padding: 5px 10px;
+  border: 1px solid #e6c1bd;
+  border-radius: 7px;
+  color: #8e3932;
+  background: #fff7f6;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.registration-page .registration-intro {
+  animation: amkura-registration-enter 650ms cubic-bezier(0.2, 0.75, 0.25, 1) both;
+}
+
+.registration-page .registration-card {
+  animation: amkura-registration-enter 700ms cubic-bezier(0.2, 0.75, 0.25, 1) 90ms both;
+}
+
+.registration-page .registration-points > div {
+  animation: amkura-registration-enter 520ms cubic-bezier(0.2, 0.75, 0.25, 1) both;
+}
+
+.registration-page .registration-points > div:nth-child(1) {
+  animation-delay: 160ms;
+}
+
+.registration-page .registration-points > div:nth-child(2) {
+  animation-delay: 240ms;
+}
+
+.registration-page .registration-points > div:nth-child(3) {
+  animation-delay: 320ms;
+}
+
+.registration-page .registration-orbit-one {
+  animation: amkura-orbit-drift 12s ease-in-out infinite alternate;
+}
+
+.registration-page .registration-orbit-two {
+  animation: amkura-orbit-drift 15s ease-in-out 300ms infinite alternate-reverse;
+}
+
+.registration-page .registration-section {
+  animation: amkura-registration-enter 520ms ease-out both;
+}
+
+.registration-page .registration-section:nth-of-type(2) {
+  animation-delay: 80ms;
+}
+
+.registration-page .registration-section:nth-of-type(3) {
+  animation-delay: 150ms;
+}
+
+.registration-page .registration-section:nth-of-type(4) {
+  animation-delay: 220ms;
+}
+
+.registration-page .registration-section:nth-of-type(5) {
+  animation-delay: 290ms;
+}
+
+.otp-regenerate {
+  display: flex;
+  justify-content: center;
+  margin-top: 12px;
+  text-align: center;
+}
+
+.otp-regenerate-button {
+  width: 100%;
+}
+
+@keyframes amkura-registration-enter {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes amkura-orbit-drift {
+  from {
+    transform: translate3d(0, 0, 0) scale(0.98);
+  }
+
+  to {
+    transform: translate3d(-12px, 10px, 0) scale(1.03);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .registration-page *,
+  .registration-page *::before,
+  .registration-page *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+  }
+}

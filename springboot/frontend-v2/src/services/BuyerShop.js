@@ -2,33 +2,66 @@ const getProducts = (result) => (
   Array.isArray(result) ? result : result?.products || result?.content || []
 );
 
-const matchesSearch = (product, searchTerms) => {
-  const searchableText = [
-    product.name,
-    product.productName,
-    product.description,
-    product.category,
-    product.productType,
-    product.type,
-    product.sellerName,
-    product.farmerName,
-    product.sellerCity,
-    product.sellerState,
-    product.city,
-    product.state,
-  ]
-    .filter((value) => value !== null && value !== undefined)
-    .join(" ")
-    .toLocaleLowerCase();
+console.log(getProducts);
 
-  return searchTerms.every((term) => searchableText.includes(term));
+const normalizeWords = (value) => String(value || "")
+  .normalize("NFD")
+  .replace(/\p{M}/gu, "")
+  .toLocaleLowerCase()
+  .match(/[\p{L}\p{N}]+/gu) || [];
+
+const editDistance = (first, second) => {
+  const distances = Array.from({ length: first.length + 1 }, () => []);
+  for (let index = 0; index <= first.length; index += 1) distances[index][0] = index;
+  for (let index = 0; index <= second.length; index += 1) distances[0][index] = index;
+
+  for (let firstIndex = 1; firstIndex <= first.length; firstIndex += 1) {
+    for (let secondIndex = 1; secondIndex <= second.length; secondIndex += 1) {
+      const substitutionCost = first[firstIndex - 1] === second[secondIndex - 1] ? 0 : 1;
+      distances[firstIndex][secondIndex] = Math.min(
+        distances[firstIndex - 1][secondIndex] + 1,
+        distances[firstIndex][secondIndex - 1] + 1,
+        distances[firstIndex - 1][secondIndex - 1] + substitutionCost,
+      );
+
+      if (
+        firstIndex > 1
+        && secondIndex > 1
+        && first[firstIndex - 1] === second[secondIndex - 2]
+        && first[firstIndex - 2] === second[secondIndex - 1]
+      ) {
+        distances[firstIndex][secondIndex] = Math.min(
+          distances[firstIndex][secondIndex],
+          distances[firstIndex - 2][secondIndex - 2] + substitutionCost,
+        );
+      }
+    }
+  }
+
+  return distances[first.length][second.length];
+};
+
+const matchesWord = (searchTerm, productWord) => {
+  if (productWord.startsWith(searchTerm)) return true;
+  if (searchTerm.length < 3) return false;
+
+  const maxDistance = searchTerm.length >= 8 ? 2 : 1;
+  if (Math.abs(searchTerm.length - productWord.length) > maxDistance) return false;
+  return editDistance(searchTerm, productWord) <= maxDistance;
+};
+
+const matchesSearch = (product, searchTerms) => {
+  const productName = product.name || product.productName || "";
+  const nameWords = normalizeWords(productName);
+
+  return searchTerms.every((term) => nameWords.some((word) => matchesWord(term, word)));
 };
 
 export const searchBuyerCatalog = async (filters, page = 0, size = 20, fetchPage) => {
   if (typeof fetchPage !== "function") {
     throw new TypeError("A catalog search function is required.");
   }
-  const searchTerms = String(filters.search || "").trim().toLocaleLowerCase().split(/\s+/).filter(Boolean);
+  const searchTerms = normalizeWords(filters.search);
   if (searchTerms.length === 0) {
     return fetchPage(filters, page, size);
   }

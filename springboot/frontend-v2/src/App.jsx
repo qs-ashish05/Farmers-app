@@ -10,6 +10,7 @@ import FarmerDashboard from "./pages/FarmerDashboard";
 import BuyerShop from "./pages/BuyerShop";
 import "./App.css";
 import "./css/FarmerDashboard.css";
+import "./css/Registration.css";
 
 function App() {
   return (

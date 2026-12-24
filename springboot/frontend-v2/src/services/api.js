@@ -30,6 +30,18 @@ export const verifyOtp = async (requestId, otp) => {
   return res.json();
 };
 
+export const regenerateFarmerOtp = async (requestId) => {
+  const res = await fetch(`${BASE_URL}/request/${requestId}/regenerate-otp`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(data.message || "Could not regenerate the OTP.");
+  }
+  return data;
+};
+
 // Get request status by PAN
 export const getRequestStatusByPan = async (panNumber) => {
   const res = await fetch(`${BASE_URL}/request/status/${panNumber}`);
@@ -90,6 +102,19 @@ export const getBuyerProfile = async (emailId) => {
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
     throw new Error(data.message || "Could not load your account information.");
+  }
+  return data;
+};
+
+export const updateBuyerAddress = async (address) => {
+  const res = await fetch(`${BASE_URL}/users/address`, {
+    method: "PUT",
+    headers: getAuthHeaders(),
+    body: JSON.stringify(address),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(data.message || "Could not update your delivery address.");
   }
   return data;
 };

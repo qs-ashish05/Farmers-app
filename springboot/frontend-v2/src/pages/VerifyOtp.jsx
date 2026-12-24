@@ -1,16 +1,27 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
-import { verifyOtp } from "../services/api";
+import { regenerateFarmerOtp, verifyOtp } from "../services/api";
 
-export const OtpVerificationPanel = ({ requestId, emailId, isSignup, userId, temporaryPassword, submissionDetails }) => {
+export const OtpVerificationPanel = ({ requestId, emailId, isSignup, isFarmer = !isSignup, userId, temporaryPassword, submissionDetails }) => {
   const navigate = useNavigate();
   const inputRefs = useRef([]);
   const [digits, setDigits] = useState(["", "", "", ""]);
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
   const [loading, setLoading] = useState(false);
+  const [regenerating, setRegenerating] = useState(false);
+  const [secondsRemaining, setSecondsRemaining] = useState(60);
   const [verifiedRequestId, setVerifiedRequestId] = useState(null);
 
   const otp = digits.join("");
+
+  useEffect(() => {
+    if (verifiedRequestId || secondsRemaining <= 0) return undefined;
+    const timer = window.setTimeout(() => {
+      setSecondsRemaining((remaining) => Math.max(remaining - 1, 0));
+    }, 1000);
+    return () => window.clearTimeout(timer);
+  }, [secondsRemaining, verifiedRequestId]);
 
   const updateDigitsFromValue = (index, value) => {
     const enteredDigits = value.replace(/\D/g, "").slice(0, 4 - index);
@@ -52,6 +63,7 @@ export const OtpVerificationPanel = ({ requestId, emailId, isSignup, userId, tem
     e.preventDefault();
     setLoading(true);
     setError("");
+    setNotice("");
     try {
       const data = await verifyOtp(requestId, otp);
       if (data.success) {
@@ -66,13 +78,31 @@ export const OtpVerificationPanel = ({ requestId, emailId, isSignup, userId, tem
     }
   };
 
+  const handleRegenerate = async () => {
+    if (!isFarmer || secondsRemaining > 0 || regenerating) return;
+    setRegenerating(true);
+    setError("");
+    setNotice("");
+    try {
+      const data = await regenerateFarmerOtp(requestId);
+      setDigits(["", "", "", ""]);
+      setSecondsRemaining(60);
+      setNotice(data.message || "A new OTP was generated. It expires in 1 minute.");
+      inputRefs.current[0]?.focus();
+    } catch (requestError) {
+      setError(requestError.message || "Could not regenerate the OTP.");
+    } finally {
+      setRegenerating(false);
+    }
+  };
+
   return (
     <section className="registration-card registration-otp-card" aria-labelledby="otp-title">
       <header className="registration-card-header">
         <div>
           <span className="registration-step-label">{verifiedRequestId ? "STEP 2 COMPLETE · EMAIL CONFIRMED" : "GET STARTED · STEP 2 OF 2"}</span>
           <h2 id="otp-title">{verifiedRequestId ? "You’re officially on your way!" : "Verify your email"}</h2>
-          <p>{verifiedRequestId ? "Your details are safely with us. Here’s a little recap of what happens next." : "One quick check, then your HarvestLink registration is on its way."}</p>
+          <p>{verifiedRequestId ? "Your details are safely with us. Here’s a little recap of what happens next." : "One quick check, then your AMKURA registration is on its way."}</p>
         </div>
         <span className="registration-secure-badge"><span aria-hidden="true">●</span> {verifiedRequestId ? "Request received" : "Secure check"}</span>
       </header>
@@ -102,17 +132,29 @@ export const OtpVerificationPanel = ({ requestId, emailId, isSignup, userId, tem
                   onChange={(event) => updateDigitsFromValue(index, event.target.value)}
                   onKeyDown={(event) => handleKeyDown(event, index)}
                   onPaste={handlePaste}
-                  disabled={loading}
+                  disabled={loading || regenerating}
                 />
               ))}
             </div>
             <p className="otp-code-hint">Enter the four digits from the email. You can paste the whole code into any box.</p>
             {error && <div className="registration-error otp-error" role="alert">{error}</div>}
-            <button type="submit" className="registration-submit otp-verification-submit" disabled={loading || otp.length !== 4}>
+            {notice && <p className="otp-code-hint" role="status">{notice}</p>}
+            <button type="submit" className="registration-submit otp-verification-submit" disabled={loading || regenerating || otp.length !== 4}>
               {loading ? "Checking code…" : "Verify email & finish"}
               {!loading && <span aria-hidden="true">&rarr;</span>}
             </button>
           </form>
+          {isFarmer && (
+            <div className="otp-regenerate" aria-live="polite">
+              {secondsRemaining > 0 ? (
+                <p className="otp-code-hint">You can regenerate the OTP in {secondsRemaining} second{secondsRemaining === 1 ? "" : "s"}.</p>
+              ) : (
+                <button type="button" className="registration-submit otp-regenerate-button" onClick={handleRegenerate} disabled={regenerating || loading}>
+                  {regenerating ? "Sending new OTP…" : "Regenerate OTP"}
+                </button>
+              )}
+            </div>
+          )}
           <p className="otp-security-note"><span aria-hidden="true">✦</span> Your code is private and can only be used once.</p>
         </>
       ) : (
@@ -123,7 +165,7 @@ export const OtpVerificationPanel = ({ requestId, emailId, isSignup, userId, tem
             <span className="otp-success-mark" aria-hidden="true">✓</span>
             <div className="otp-success-message">
               <span className="registration-step-label">EMAIL VERIFIED · REQUEST RECEIVED</span>
-              <h3>{isSignup ? "Welcome to HarvestLink!" : "Your next market starts here."}</h3>
+              <h3>{isSignup ? "Welcome to AMKURA!" : "Your next market starts here."}</h3>
               <p>{isSignup ? "Your buyer profile is in review. Once approved, you’ll be ready to explore fresh harvests." : "Your farmer application is ready for review. We’re one step closer to bringing your harvest to its next buyer."}</p>
             </div>
           </div>
@@ -185,7 +227,7 @@ export const OtpVerificationPanel = ({ requestId, emailId, isSignup, userId, tem
           </div>
 
           <button type="button" className="registration-submit otp-verification-submit" onClick={() => navigate("/")}>
-            Go to HarvestLink <span aria-hidden="true">&rarr;</span>
+            Go to AMKURA <span aria-hidden="true">&rarr;</span>
           </button>
         </div>
       )}
@@ -200,9 +242,9 @@ const VerifyOtp = () => {
   return (
     <main className="registration-page">
       <header className="registration-topbar">
-        <Link to="/" className="registration-brand" aria-label="HarvestLink home">
-          <span className="registration-brand-mark" aria-hidden="true">✦</span>
-          <span>HarvestLink</span>
+        <Link to="/" className="registration-brand" aria-label="AMKURA home">
+          <img className="amkura-brand-logo" src="/Icon.jpeg" alt="" />
+          <span>AMKURA</span>
         </Link>
         <Link to="/register" className="registration-back">&larr; Back to registration</Link>
       </header>

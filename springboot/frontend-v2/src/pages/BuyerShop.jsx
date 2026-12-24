@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Navigate, useNavigate } from "react-router-dom";
+import { Link, Navigate, useNavigate } from "react-router-dom";
 // import "../css/BuyerShop.css";
 import "../css/BuyerShop.css"
 import {
@@ -16,9 +16,11 @@ import {
   removeShoppingCartItem,
   searchProductCatalog,
   setShoppingCartQuantity,
+  updateBuyerAddress,
   verifyBuyerCheckoutPayment,
 } from "../services/api";
 import { searchBuyerCatalog } from "../services/BuyerShop";
+import { getLocationCities, getLocationDistricts, getLocationPincodes, getLocationStates } from "../services/location";
 
 const PAGE_SIZE = 20;
 const RAZORPAY_CHECKOUT_SCRIPT = "https://checkout.razorpay.com/v1/checkout.js";
@@ -38,6 +40,33 @@ const EMPTY_FILTERS = {
 };
 
 const money = (amount) => `₹${Number(amount || 0).toFixed(2)}`;
+const hasCompleteDeliveryAddress = (address) => [
+  address?.addressLine1,
+  address?.city,
+  address?.state,
+  address?.pincode,
+].every((value) => String(value || "").trim());
+
+const toAddressForm = (address = {}) => ({
+  addressLine1: address.addressLine1 || "",
+  addressLine2: address.addressLine2 || "",
+  city: address.city || "",
+  state: address.state || "",
+  pincode: address.pincode || "",
+});
+
+const ClearFiltersButton = ({ onClick, showLabel = false, className = "" }) => (
+  <button
+    type="button"
+    className={`buyer-clear-filter-button${className ? ` ${className}` : ""}`}
+    onClick={onClick}
+    aria-label="Clear all filters"
+    title="Clear all filters"
+  >
+    <span className="buyer-clear-filter-icon" aria-hidden="true">×</span>
+    {showLabel && <span>Clear filters</span>}
+  </button>
+);
 
 const BuyerShop = () => {
   const navigate = useNavigate();
@@ -59,15 +88,28 @@ const BuyerShop = () => {
   const [busyOrder, setBusyOrder] = useState(null);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
-  const [filtersOpen, setFiltersOpen] = useState(false);
+  const [filtersOpen, setFiltersOpen] = useState(true);
   const [profileOpen, setProfileOpen] = useState(false);
   const [profile, setProfile] = useState(null);
   const [profileLoading, setProfileLoading] = useState(false);
   const [profileError, setProfileError] = useState("");
+  const [profileAction, setProfileAction] = useState("");
   const [passwordForm, setPasswordForm] = useState({ currentPassword: "", newPassword: "", confirmPassword: "" });
   const [passwordLoading, setPasswordLoading] = useState(false);
   const [passwordError, setPasswordError] = useState("");
   const [passwordNotice, setPasswordNotice] = useState("");
+  const [addressForm, setAddressForm] = useState({ addressLine1: "", addressLine2: "", city: "", state: "", pincode: "" });
+  const [addressLoading, setAddressLoading] = useState(false);
+  const [addressError, setAddressError] = useState("");
+  const [addressNotice, setAddressNotice] = useState("");
+  const [addressLocationOptions, setAddressLocationOptions] = useState({ states: [], districts: [], cities: [], pincodes: [] });
+  const [addressSelectedDistrict, setAddressSelectedDistrict] = useState("");
+  const [addressSelectedCity, setAddressSelectedCity] = useState("");
+  const [addressIsOtherCity, setAddressIsOtherCity] = useState(false);
+  const [addressIsOtherPincode, setAddressIsOtherPincode] = useState(false);
+  const [addressLocationLoading, setAddressLocationLoading] = useState({ states: false, districts: false, cities: false, pincodes: false });
+  const [addressLocationErrors, setAddressLocationErrors] = useState({ states: "", districts: "", cities: "", pincodes: "" });
+  const [addressLocationRetry, setAddressLocationRetry] = useState(0);
   const [pendingCheckout, setPendingCheckout] = useState(() => {
     try {
       return JSON.parse(localStorage.getItem(pendingCheckoutStorageKey) || "null");
@@ -75,9 +117,15 @@ const BuyerShop = () => {
       return null;
     }
   });
+  const [checkoutDialogOpen, setCheckoutDialogOpen] = useState(false);
+  const [checkoutProfileLoading, setCheckoutProfileLoading] = useState(false);
+  const [checkoutAddressMode, setCheckoutAddressMode] = useState(false);
+  const [checkoutError, setCheckoutError] = useState("");
   const imageUrls = useRef(new Set());
+  const filterUpdateTimer = useRef(null);
   const paymentVerificationInProgress = useRef(false);
   const isImageViewerOpen = imageViewer !== null;
+  const isAddressEditorActive = profileAction === "address" || (checkoutDialogOpen && checkoutAddressMode);
 
   const loadRazorpayCheckout = () => {
     if (window.Razorpay) return Promise.resolve();
@@ -166,7 +214,16 @@ const BuyerShop = () => {
     let active = true;
     getBuyerProfile(userId)
       .then((result) => {
-        if (active) setProfile(result);
+        if (active) {
+          setProfile(result);
+          setAddressForm({
+            addressLine1: result.addressLine1 || "",
+            addressLine2: result.addressLine2 || "",
+            city: result.city || "",
+            state: result.state || "",
+            pincode: result.pincode || "",
+          });
+        }
       })
       .catch((requestError) => {
         if (active) setProfileError(requestError.message || "Could not load your account information.");
@@ -178,6 +235,80 @@ const BuyerShop = () => {
       active = false;
     };
   }, [profileOpen, userId]);
+
+  useEffect(() => {
+    if (!isAddressEditorActive) return undefined;
+    const controller = new AbortController();
+    getLocationStates(controller.signal)
+      .then((states) => {
+        setAddressLocationOptions((current) => ({ ...current, states }));
+        const matchingState = states.find((state) => state.toLowerCase() === String(profile?.state || "").trim().toLowerCase());
+        if (matchingState) {
+          setAddressForm((current) => ({ ...current, state: matchingState }));
+        }
+      })
+      .catch((locationError) => {
+        if (!controller.signal.aborted) {
+          setAddressLocationOptions((current) => ({ ...current, states: [] }));
+          setAddressLocationErrors((current) => ({ ...current, states: locationError.message || "Could not load states." }));
+        }
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setAddressLocationLoading((current) => ({ ...current, states: false }));
+      });
+    return () => controller.abort();
+  }, [profile?.state, isAddressEditorActive, addressLocationRetry]);
+
+  useEffect(() => {
+    if (!isAddressEditorActive || !addressForm.state) return undefined;
+    const controller = new AbortController();
+    getLocationDistricts(addressForm.state, controller.signal)
+      .then((districts) => setAddressLocationOptions((current) => ({ ...current, districts })))
+      .catch((locationError) => {
+        if (!controller.signal.aborted) {
+          setAddressLocationOptions((current) => ({ ...current, districts: [] }));
+          setAddressLocationErrors((current) => ({ ...current, districts: locationError.message || "Could not load districts." }));
+        }
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setAddressLocationLoading((current) => ({ ...current, districts: false }));
+      });
+    return () => controller.abort();
+  }, [addressForm.state, isAddressEditorActive, addressLocationRetry]);
+
+  useEffect(() => {
+    if (!isAddressEditorActive || !addressSelectedDistrict) return undefined;
+    const controller = new AbortController();
+    getLocationCities(addressSelectedDistrict, controller.signal)
+      .then((cities) => setAddressLocationOptions((current) => ({ ...current, cities })))
+      .catch((locationError) => {
+        if (!controller.signal.aborted) {
+          setAddressLocationOptions((current) => ({ ...current, cities: [] }));
+          setAddressLocationErrors((current) => ({ ...current, cities: locationError.message || "Could not load cities." }));
+        }
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setAddressLocationLoading((current) => ({ ...current, cities: false }));
+      });
+    return () => controller.abort();
+  }, [addressSelectedDistrict, isAddressEditorActive, addressLocationRetry]);
+
+  useEffect(() => {
+    if (!isAddressEditorActive || !addressSelectedCity || addressIsOtherCity) return undefined;
+    const controller = new AbortController();
+    getLocationPincodes(addressSelectedCity, controller.signal)
+      .then((pincodes) => setAddressLocationOptions((current) => ({ ...current, pincodes })))
+      .catch((locationError) => {
+        if (!controller.signal.aborted) {
+          setAddressLocationOptions((current) => ({ ...current, pincodes: [] }));
+          setAddressLocationErrors((current) => ({ ...current, pincodes: locationError.message || "Could not load pincodes." }));
+        }
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setAddressLocationLoading((current) => ({ ...current, pincodes: false }));
+      });
+    return () => controller.abort();
+  }, [addressSelectedCity, addressIsOtherCity, isAddressEditorActive, addressLocationRetry]);
 
   useEffect(() => {
     let active = true;
@@ -246,14 +377,29 @@ const BuyerShop = () => {
     imageUrls.current.clear();
   }, []);
 
+  useEffect(() => () => clearTimeout(filterUpdateTimer.current), []);
+
   useEffect(() => {
-    if (!isImageViewerOpen) return undefined;
+    if (!isImageViewerOpen && !checkoutDialogOpen) return undefined;
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     return () => {
       document.body.style.overflow = previousOverflow;
     };
-  }, [isImageViewerOpen]);
+  }, [isImageViewerOpen, checkoutDialogOpen]);
+
+  useEffect(() => {
+    if (!checkoutDialogOpen) return undefined;
+    const handleCheckoutKeyDown = (event) => {
+      if (event.key === "Escape" && !checkoutLoading && !checkoutProfileLoading && !addressLoading) {
+        setCheckoutDialogOpen(false);
+        setCheckoutAddressMode(false);
+        setCheckoutError("");
+      }
+    };
+    document.addEventListener("keydown", handleCheckoutKeyDown);
+    return () => document.removeEventListener("keydown", handleCheckoutKeyDown);
+  }, [checkoutDialogOpen, checkoutLoading, checkoutProfileLoading, addressLoading]);
 
   useEffect(() => {
     if (!imageViewer) return undefined;
@@ -278,7 +424,18 @@ const BuyerShop = () => {
 
   const updateFilter = (event) => {
     const { name, value, checked, type } = event.target;
-    setFilters((current) => ({ ...current, [name]: type === "checkbox" ? checked : value }));
+    const updatedFilters = { ...filters, [name]: type === "checkbox" ? checked : value };
+    if (name === "nearMe" && checked) {
+      updatedFilters.city = "";
+      updatedFilters.state = "";
+      updatedFilters.pincode = "";
+    }
+    setFilters(updatedFilters);
+    clearTimeout(filterUpdateTimer.current);
+    filterUpdateTimer.current = setTimeout(() => {
+      loadCatalog(updatedFilters, 0);
+      filterUpdateTimer.current = null;
+    }, 350);
   };
 
   const applyFilters = (event) => {
@@ -289,11 +446,15 @@ const BuyerShop = () => {
       query.state = "";
       query.pincode = "";
     }
+    clearTimeout(filterUpdateTimer.current);
+    filterUpdateTimer.current = null;
     setFilters(query);
     loadCatalog(query, 0);
   };
 
   const clearFilters = () => {
+    clearTimeout(filterUpdateTimer.current);
+    filterUpdateTimer.current = null;
     setFilters(EMPTY_FILTERS);
     loadCatalog(EMPTY_FILTERS, 0, false);
   };
@@ -368,7 +529,7 @@ const BuyerShop = () => {
       key: checkout.razorpayKey,
       amount: checkout.amount,
       currency: checkout.currency,
-      name: "Farmers Marketplace",
+      name: "AMKURA",
       description: "Cart checkout",
       order_id: checkout.razorpayOrderId,
       handler: async (payment) => {
@@ -406,10 +567,44 @@ const BuyerShop = () => {
     razorpayCheckout.open();
   };
 
-  const placeOrder = async () => {
+  const openCheckoutDialog = async () => {
     if (!cart.items.length) return;
-    if (!window.confirm("Continue to Razorpay checkout using your saved signup address?")) return;
+    setCheckoutDialogOpen(true);
+    setCheckoutProfileLoading(true);
+    setCheckoutAddressMode(false);
+    setCheckoutError("");
+    setProfile(null);
+    try {
+      const currentProfile = await getBuyerProfile(userId);
+      setProfile(currentProfile);
+      setAddressForm(toAddressForm(currentProfile));
+      const needsAddress = !hasCompleteDeliveryAddress(currentProfile);
+      if (needsAddress) {
+        setAddressLocationOptions({ states: [], districts: [], cities: [], pincodes: [] });
+        setAddressSelectedDistrict("");
+        setAddressSelectedCity("");
+        setAddressIsOtherCity(false);
+        setAddressIsOtherPincode(false);
+        setAddressLocationLoading({ states: true, districts: Boolean(currentProfile.state), cities: false, pincodes: false });
+        setAddressLocationErrors({ states: "", districts: "", cities: "", pincodes: "" });
+      }
+      setCheckoutAddressMode(needsAddress);
+    } catch (requestError) {
+      setCheckoutError(requestError.message || "Could not load your saved delivery address.");
+    } finally {
+      setCheckoutProfileLoading(false);
+    }
+  };
+
+  const beginCheckoutPayment = async (deliveryAddress = profile) => {
+    if (!cart.items.length) return;
+    if (!hasCompleteDeliveryAddress(deliveryAddress)) {
+      setCheckoutAddressMode(true);
+      setCheckoutError("Add a complete delivery address before continuing to payment.");
+      return;
+    }
     setCheckoutLoading(true);
+    setCheckoutError("");
     setError("");
     setNotice("");
     try {
@@ -417,15 +612,57 @@ const BuyerShop = () => {
       if (!window.Razorpay) throw new Error("Razorpay Checkout did not initialize.");
       const checkout = await checkoutShoppingCart();
       storePendingCheckout(checkout);
+      setCheckoutDialogOpen(false);
+      setCheckoutAddressMode(false);
       setActiveView("orders");
       getShoppingCart().then(setCart).catch(() => {});
       loadOrders().catch(() => {});
       setNotice("Your cart stock is reserved while you complete payment.");
       await openRazorpayCheckout(checkout);
     } catch (requestError) {
-      setError(requestError.message || "Could not place your order.");
+      setCheckoutError(requestError.message || "Could not place your order.");
       setCheckoutLoading(false);
     }
+  };
+
+  const openCheckoutAddressForm = () => {
+    setCheckoutAddressMode(true);
+    setAddressError("");
+    setAddressNotice("");
+    setAddressSelectedDistrict("");
+    setAddressSelectedCity("");
+    setAddressIsOtherCity(false);
+    setAddressIsOtherPincode(false);
+    setAddressLocationOptions({ states: [], districts: [], cities: [], pincodes: [] });
+    setAddressLocationLoading({ states: true, districts: Boolean(addressForm.state), cities: false, pincodes: false });
+    setAddressLocationErrors({ states: "", districts: "", cities: "", pincodes: "" });
+  };
+
+  const submitCheckoutAddress = async (event) => {
+    event.preventDefault();
+    setAddressLoading(true);
+    setAddressError("");
+    setCheckoutError("");
+    try {
+      const updatedProfile = await updateBuyerAddress(addressForm);
+      const savedProfile = { ...profile, ...addressForm, ...updatedProfile };
+      setProfile(savedProfile);
+      setAddressForm(toAddressForm(savedProfile));
+      setAddressNotice("Delivery address saved. Opening secure payment…");
+      setCheckoutAddressMode(false);
+      await beginCheckoutPayment(savedProfile);
+    } catch (requestError) {
+      setAddressError(requestError.message || "Could not update your delivery address.");
+    } finally {
+      setAddressLoading(false);
+    }
+  };
+
+  const closeCheckoutDialog = () => {
+    if (checkoutLoading || checkoutProfileLoading || addressLoading) return;
+    setCheckoutDialogOpen(false);
+    setCheckoutAddressMode(false);
+    setCheckoutError("");
   };
 
   const resumePayment = async () => {
@@ -488,6 +725,165 @@ const BuyerShop = () => {
     setPasswordForm((current) => ({ ...current, [name]: value }));
   };
 
+  const openProfileAction = (action) => {
+    setProfileAction(action);
+    setPasswordError("");
+    setPasswordNotice("");
+    setAddressError("");
+    setAddressNotice("");
+    setAddressLocationLoading({
+      states: action === "address",
+      districts: action === "address" && Boolean(addressForm.state),
+      cities: false,
+      pincodes: false,
+    });
+    if (action === "address") {
+      setAddressSelectedDistrict("");
+      setAddressSelectedCity("");
+      setAddressIsOtherCity(false);
+      setAddressIsOtherPincode(false);
+      setAddressLocationOptions((current) => ({ ...current, districts: [], cities: [], pincodes: [] }));
+      setAddressLocationErrors({ states: "", districts: "", cities: "", pincodes: "" });
+    }
+  };
+
+  const updateAddressField = (event) => {
+    const { name, value } = event.target;
+    setAddressForm((current) => ({ ...current, [name]: value }));
+  };
+
+  const handleAddressStateChange = (event) => {
+    const { value } = event.target;
+    setAddressForm((current) => ({ ...current, state: value, city: "", pincode: "" }));
+    setAddressSelectedDistrict("");
+    setAddressSelectedCity("");
+    setAddressIsOtherCity(false);
+    setAddressIsOtherPincode(false);
+    setAddressLocationOptions((current) => ({ ...current, districts: [], cities: [], pincodes: [] }));
+    setAddressLocationLoading((current) => ({ ...current, districts: Boolean(value), cities: false, pincodes: false }));
+    setAddressLocationErrors((current) => ({ ...current, districts: "", cities: "", pincodes: "" }));
+  };
+
+  const handleAddressDistrictChange = (event) => {
+    setAddressSelectedDistrict(event.target.value);
+    setAddressSelectedCity("");
+    setAddressIsOtherCity(false);
+    setAddressIsOtherPincode(false);
+    setAddressForm((current) => ({ ...current, city: "", pincode: "" }));
+    setAddressLocationOptions((current) => ({ ...current, cities: [], pincodes: [] }));
+    setAddressLocationLoading((current) => ({ ...current, cities: Boolean(event.target.value), pincodes: false }));
+    setAddressLocationErrors((current) => ({ ...current, cities: "", pincodes: "" }));
+  };
+
+  const handleAddressCityChange = (event) => {
+    const { value } = event.target;
+    const isOther = value === "OTHER";
+    setAddressSelectedCity(isOther ? "" : value);
+    setAddressIsOtherCity(isOther);
+    setAddressIsOtherPincode(isOther);
+    setAddressForm((current) => ({ ...current, city: isOther ? "" : value, pincode: "" }));
+    setAddressLocationOptions((current) => ({ ...current, pincodes: [] }));
+    setAddressLocationLoading((current) => ({ ...current, pincodes: Boolean(value && !isOther) }));
+    setAddressLocationErrors((current) => ({ ...current, pincodes: "" }));
+  };
+
+  const handleAddressPincodeChange = (event) => {
+    const { value } = event.target;
+    const isOther = value === "OTHER";
+    setAddressIsOtherPincode(isOther);
+    setAddressForm((current) => ({ ...current, pincode: isOther ? "" : value }));
+  };
+
+  const retryAddressLocationOptions = () => {
+    setAddressLocationErrors({ states: "", districts: "", cities: "", pincodes: "" });
+    setAddressLocationLoading({
+      states: true,
+      districts: Boolean(addressForm.state),
+      cities: Boolean(addressSelectedDistrict),
+      pincodes: Boolean(addressSelectedCity && !addressIsOtherCity),
+    });
+    setAddressLocationRetry((current) => current + 1);
+  };
+
+  const renderAddressFields = () => (
+    <>
+      <label>Address line 1
+        <input name="addressLine1" autoComplete="address-line1" required value={addressForm.addressLine1} onChange={updateAddressField} />
+      </label>
+      <label>Address line 2
+        <input name="addressLine2" autoComplete="address-line2" value={addressForm.addressLine2} onChange={updateAddressField} />
+      </label>
+      <label>State
+        <select name="state" autoComplete="address-level1" required value={addressForm.state} onChange={handleAddressStateChange} disabled={addressLocationLoading.states}>
+          <option value=""></option>
+          {!addressLocationOptions.states.some((state) => state.toLowerCase() === addressForm.state.toLowerCase()) && addressForm.state && (
+            <option value={addressForm.state}>{addressForm.state}</option>
+          )}
+          {addressLocationOptions.states.map((state) => <option key={state} value={state}>{state}</option>)}
+        </select>
+        {addressLocationErrors.states && <small className="buyer-profile-error" role="alert">{addressLocationErrors.states}</small>}
+      </label>
+      <label>District
+        <select autoComplete="address-level2" required value={addressSelectedDistrict} onChange={handleAddressDistrictChange} disabled={!addressForm.state || addressLocationLoading.districts}>
+          <option value=""></option>
+          {addressLocationOptions.districts.map((district) => <option key={district} value={district}>{district}</option>)}
+        </select>
+        {addressLocationErrors.districts && <small className="buyer-profile-error" role="alert">{addressLocationErrors.districts}</small>}
+      </label>
+      <label>City
+        {addressIsOtherCity ? (
+          <input name="city" autoComplete="address-level2" maxLength={100} placeholder="Enter city name" required value={addressForm.city} onChange={updateAddressField} />
+        ) : (
+          <select autoComplete="address-level2" required value={addressSelectedCity} onChange={handleAddressCityChange} disabled={!addressSelectedDistrict || addressLocationLoading.cities}>
+            <option value=""></option>
+            {addressLocationOptions.cities.map((city) => <option key={city} value={city}>{city}</option>)}
+            <option value="OTHER">Other</option>
+          </select>
+        )}
+        {addressLocationErrors.cities && <small className="buyer-profile-error" role="alert">{addressLocationErrors.cities}</small>}
+      </label>
+      <label>Pincode
+        {addressIsOtherCity || addressIsOtherPincode ? (
+          <input name="pincode" inputMode="numeric" autoComplete="postal-code" maxLength={20} placeholder="Enter pincode" required value={addressForm.pincode} onChange={updateAddressField} />
+        ) : (
+          <select name="pincode" autoComplete="postal-code" required value={addressForm.pincode} onChange={handleAddressPincodeChange} disabled={!addressSelectedCity || addressLocationLoading.pincodes}>
+            <option value=""></option>
+            {addressLocationOptions.pincodes.map((pincode) => <option key={pincode} value={pincode}>{pincode}</option>)}
+            <option value="OTHER">Other</option>
+          </select>
+        )}
+        {addressLocationErrors.pincodes && <small className="buyer-profile-error" role="alert">{addressLocationErrors.pincodes}</small>}
+      </label>
+      {Object.values(addressLocationErrors).some(Boolean) && (
+        <button type="button" className="buyer-link-button" onClick={retryAddressLocationOptions}>Retry location options</button>
+      )}
+    </>
+  );
+
+  const submitAddressEdit = async (event) => {
+    event.preventDefault();
+    setAddressLoading(true);
+    setAddressError("");
+    setAddressNotice("");
+    try {
+      const updatedProfile = await updateBuyerAddress(addressForm);
+      setProfile((current) => ({ ...current, ...updatedProfile }));
+      setAddressForm({
+        addressLine1: updatedProfile.addressLine1 || "",
+        addressLine2: updatedProfile.addressLine2 || "",
+        city: updatedProfile.city || "",
+        state: updatedProfile.state || "",
+        pincode: updatedProfile.pincode || "",
+      });
+      setAddressNotice("Delivery address updated successfully.");
+      setProfileAction("");
+    } catch (requestError) {
+      setAddressError(requestError.message || "Could not update your delivery address.");
+    } finally {
+      setAddressLoading(false);
+    }
+  };
+
   const toggleProfile = () => {
     const shouldOpen = !profileOpen;
     setProfileOpen(shouldOpen);
@@ -504,30 +900,12 @@ const BuyerShop = () => {
   return (
     <main className="buyer-shop">
       <header className="buyer-header">
-        <div>
-          <p className="buyer-eyebrow">FARMERS MARKETPLACE</p>
-          <h1>Shop fresh, shop local</h1>
-        </div>
-        {activeView === "shop" && (
-          <form className="buyer-header-search" onSubmit={applyFilters} role="search">
-            <label className="buyer-sr-only" htmlFor="buyer-header-search-input">Search products</label>
-            <input
-              id="buyer-header-search-input"
-              name="search"
-              value={filters.search}
-              onChange={updateFilter}
-              placeholder="Search fresh products..."
-            />
-            <button type="submit" aria-label="Search products" title="Search products">
-              <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                <circle cx="10.8" cy="10.8" r="6.8" />
-                <path d="m16 16 4.5 4.5" />
-              </svg>
-              <span>Search</span>
-            </button>
-          </form>
-        )}
+        <Link to="/" className="buyer-brand" aria-label="AMKURA home">
+          <img className="amkura-brand-logo" src="/Icon.jpeg" alt="" />
+          <span>AMKURA</span>
+        </Link>
         <div className="buyer-account">
+          <span className="buyer-session-label"><i aria-hidden="true" /> Buyer workspace</span>
           <button
             type="button"
             className="buyer-account-avatar"
@@ -537,7 +915,6 @@ const BuyerShop = () => {
           >
             {userId.slice(0, 1).toUpperCase()}
           </button>
-          <span>{userId}</span>
           <button type="button" className="buyer-link-button" onClick={logout}>Log out</button>
           {profileOpen && (
             <section className="buyer-profile-popover" aria-label="Account information">
@@ -548,37 +925,115 @@ const BuyerShop = () => {
               {profileLoading ? <p className="buyer-profile-message">Loading account information…</p> : (
                 <>
                   {profileError && <p className="buyer-profile-error" role="alert">{profileError}</p>}
-                  {profile && (
-                    <dl className="buyer-profile-details">
-                      <div><dt>Full name</dt><dd>{profile.fullName || "Not provided"}</dd></div>
-                      <div><dt>Email</dt><dd>{profile.emailId || userId}</dd></div>
-                      <div><dt>Phone</dt><dd>{profile.phoneNumber || "Not provided"}</dd></div>
-                      <div><dt>Address</dt><dd>{profileAddress || "Not provided"}</dd></div>
-                    </dl>
+                  {profile && !profileAction && (
+                    <>
+                      <dl className="buyer-profile-details">
+                        <div><dt>Full name</dt><dd>{profile.fullName || "Not provided"}</dd></div>
+                        <div><dt>Email</dt><dd>{profile.emailId || userId}</dd></div>
+                        <div><dt>Phone</dt><dd>{profile.phoneNumber || "Not provided"}</dd></div>
+                        <div className="buyer-profile-address-row">
+                          <div className="buyer-profile-address-copy">
+                            <dt>Address</dt>
+                            <dd>{profileAddress || "Not provided"}</dd>
+                          </div>
+                          <button
+                            type="button"
+                            className="buyer-button buyer-button-light buyer-profile-edit-button"
+                            onClick={() => openProfileAction("address")}
+                          >
+                            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                              <path d="m14.5 5.5 4 4M4 20l4.4-.9L19 8.5a2.1 2.1 0 0 0-3-3L5.4 16.1 4 20Z" />
+                            </svg>
+                            Edit address
+                          </button>
+                        </div>
+                      </dl>
+                      <div className="buyer-profile-actions">
+                        <button
+                          type="button"
+                          className="buyer-button buyer-button-light"
+                          onClick={() => openProfileAction("password")}
+                        >
+                          Change password
+                        </button>
+                      </div>
+                      {addressNotice && <p className="buyer-profile-success" role="status">{addressNotice}</p>}
+                    </>
                   )}
-                  <form className="buyer-password-form" onSubmit={submitPasswordChange}>
-                    <h3>Change password</h3>
-                    <label>Current password
-                      <input type="password" name="currentPassword" autoComplete="current-password" required value={passwordForm.currentPassword} onChange={updatePasswordField} />
-                    </label>
-                    <label>New password
-                      <input type="password" name="newPassword" autoComplete="new-password" required value={passwordForm.newPassword} onChange={updatePasswordField} />
-                    </label>
-                    <label>Confirm new password
-                      <input type="password" name="confirmPassword" autoComplete="new-password" required value={passwordForm.confirmPassword} onChange={updatePasswordField} />
-                    </label>
-                    {passwordError && <p className="buyer-profile-error" role="alert">{passwordError}</p>}
-                    {passwordNotice && <p className="buyer-profile-success" role="status">{passwordNotice}</p>}
-                    <button type="submit" className="buyer-button buyer-button-primary" disabled={passwordLoading}>
-                      {passwordLoading ? "Updating…" : "Update password"}
-                    </button>
-                  </form>
+                  {profile && profileAction === "password" && (
+                    <form className="buyer-password-form" onSubmit={submitPasswordChange}>
+                      <div className="buyer-profile-form-heading">
+                        <div>
+                          <h3>Change password</h3>
+                          <p>Choose a new password to keep your account secure.</p>
+                        </div>
+                        <button type="button" className="buyer-link-button" onClick={() => setProfileAction("")}>Back to account</button>
+                      </div>
+                      <label>Current password
+                        <input type="password" name="currentPassword" autoComplete="current-password" required value={passwordForm.currentPassword} onChange={updatePasswordField} />
+                      </label>
+                      <label>New password
+                        <input type="password" name="newPassword" autoComplete="new-password" required value={passwordForm.newPassword} onChange={updatePasswordField} />
+                      </label>
+                      <label>Confirm new password
+                        <input type="password" name="confirmPassword" autoComplete="new-password" required value={passwordForm.confirmPassword} onChange={updatePasswordField} />
+                      </label>
+                      {passwordError && <p className="buyer-profile-error" role="alert">{passwordError}</p>}
+                      {passwordNotice && <p className="buyer-profile-success" role="status">{passwordNotice}</p>}
+                      <button type="submit" className="buyer-button buyer-button-primary" disabled={passwordLoading}>
+                        {passwordLoading ? "Updating…" : "Update password"}
+                      </button>
+                    </form>
+                  )}
+                  {profile && profileAction === "address" && (
+                    <form className="buyer-password-form buyer-address-form" onSubmit={submitAddressEdit}>
+                      <div className="buyer-profile-form-heading">
+                        <div>
+                          <h3>Edit delivery address</h3>
+                          <p>Update where your orders should be delivered.</p>
+                        </div>
+                        <button type="button" className="buyer-link-button" onClick={() => setProfileAction("")}>Back to account</button>
+                      </div>
+                      {renderAddressFields()}
+                      {addressError && <p className="buyer-profile-error" role="alert">{addressError}</p>}
+                      <button type="submit" className="buyer-button buyer-button-primary" disabled={addressLoading}>
+                        {addressLoading ? "Saving…" : "Save address"}
+                      </button>
+                      {addressNotice && <p className="buyer-profile-success" role="status">{addressNotice}</p>}
+                    </form>
+                  )}
                 </>
               )}
             </section>
           )}
         </div>
       </header>
+
+      <section className="buyer-dashboard-toolbar" aria-label="Shop tools">
+        <h1>Shop fresh, shop local</h1>
+        {activeView === "shop" && (
+          <div className="buyer-search-stack">
+            {filters.search.trim() && <ClearFiltersButton onClick={clearFilters} className="buyer-search-clear" />}
+            <form className="buyer-header-search" onSubmit={applyFilters} role="search">
+              <label className="buyer-sr-only" htmlFor="buyer-header-search-input">Search products</label>
+              <input
+                id="buyer-header-search-input"
+                name="search"
+                value={filters.search}
+                onChange={updateFilter}
+                placeholder="Search fresh products..."
+              />
+              <button type="submit" aria-label="Search products" title="Search products">
+                <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                  <circle cx="10.8" cy="10.8" r="6.8" />
+                  <path d="m16 16 4.5 4.5" />
+                </svg>
+                <span>Search</span>
+              </button>
+            </form>
+          </div>
+        )}
+      </section>
 
       <nav className="buyer-nav" aria-label="Shopping sections">
         <button type="button" className={activeView === "shop" ? "is-active" : ""} onClick={() => setActiveView("shop")}>Shop</button>
@@ -603,7 +1058,10 @@ const BuyerShop = () => {
             <aside className="buyer-filter-sidebar">
               <div className="buyer-filter-heading">
                 <h2>Filters</h2>
-                <button type="button" className="buyer-link-button" onClick={() => setFiltersOpen(false)}>Hide</button>
+                <div className="buyer-filter-heading-actions">
+                  <ClearFiltersButton onClick={clearFilters} showLabel />
+                  <button type="button" className="buyer-link-button" onClick={() => setFiltersOpen(false)}>Hide</button>
+                </div>
               </div>
               <form className="buyer-filters" onSubmit={applyFilters}>
                 <label>Category
@@ -657,10 +1115,6 @@ const BuyerShop = () => {
                 </label>
                 <label className="buyer-checkbox"><input type="checkbox" name="inStock" checked={filters.inStock} onChange={updateFilter} /> In stock only</label>
                 <label className="buyer-checkbox buyer-nearby"><input type="checkbox" name="nearMe" checked={filters.nearMe} onChange={updateFilter} /> Near my saved address <span>(city and state)</span></label>
-                <div className="buyer-filter-actions">
-                  <button type="submit" className="buyer-button buyer-button-primary">Apply filters</button>
-                  <button type="button" className="buyer-button buyer-button-light" onClick={clearFilters}>Clear filters</button>
-                </div>
               </form>
             </aside>
           )}
@@ -772,7 +1226,7 @@ const BuyerShop = () => {
               <div className="buyer-cart-summary">
                 <p><span>Subtotal</span><strong>{money(cart.totalAmount)}</strong></p>
                 <p className="buyer-payment-note">Stock is reserved for 10 minutes during Razorpay test-mode checkout. Payment is verified by the backend.</p>
-                <button type="button" className="buyer-button buyer-button-primary" disabled={checkoutLoading} onClick={placeOrder}>{checkoutLoading ? "Opening secure checkout…" : "Pay with Razorpay"}</button>
+                <button type="button" className="buyer-button buyer-button-primary" disabled={checkoutLoading || checkoutProfileLoading} onClick={openCheckoutDialog}>{checkoutLoading ? "Opening secure checkout…" : "Continue to checkout"}</button>
               </div>
             </>
           )}
@@ -806,6 +1260,87 @@ const BuyerShop = () => {
             </div>
           )}
         </section>
+      )}
+
+      {checkoutDialogOpen && (
+        <div
+          className="buyer-checkout-backdrop"
+          onClick={(event) => {
+            if (event.target === event.currentTarget) closeCheckoutDialog();
+          }}
+        >
+          <section
+            className="buyer-checkout-dialog"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="buyer-checkout-title"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <header className="buyer-checkout-header">
+              <div>
+                <span className="buyer-checkout-kicker">Before you pay</span>
+                <h2 id="buyer-checkout-title">Where should we deliver?</h2>
+                <p>Choose your saved address or update it for this delivery.</p>
+              </div>
+              <button type="button" className="buyer-button buyer-button-light" onClick={closeCheckoutDialog} disabled={checkoutLoading || checkoutProfileLoading || addressLoading}>Close</button>
+            </header>
+
+            {checkoutProfileLoading ? (
+              <p className="buyer-checkout-message" role="status">Loading your saved address…</p>
+            ) : checkoutError && !profile ? (
+              <>
+                <p className="buyer-profile-error" role="alert">{checkoutError}</p>
+                <button type="button" className="buyer-link-button" onClick={openCheckoutDialog}>Try loading address again</button>
+              </>
+            ) : checkoutAddressMode ? (
+              <form className="buyer-password-form buyer-address-form buyer-checkout-address-form" onSubmit={submitCheckoutAddress}>
+                <div className="buyer-checkout-form-heading">
+                  <div>
+                    <h3>{hasCompleteDeliveryAddress(profile) ? "Change delivery address" : "Add delivery address"}</h3>
+                    <p>Your address will be saved to your account before payment.</p>
+                  </div>
+                  {hasCompleteDeliveryAddress(profile) && (
+                    <button type="button" className="buyer-link-button" onClick={() => {
+                      setCheckoutAddressMode(false);
+                      setAddressError("");
+                    }}>Back to saved address</button>
+                  )}
+                </div>
+                {renderAddressFields()}
+                {addressError && <p className="buyer-profile-error" role="alert">{addressError}</p>}
+                <div className="buyer-checkout-actions">
+                  <button type="button" className="buyer-button buyer-button-light" onClick={closeCheckoutDialog} disabled={addressLoading}>Cancel</button>
+                  <button type="submit" className="buyer-button buyer-button-primary" disabled={addressLoading || checkoutLoading}>
+                    {addressLoading ? "Saving address…" : "Save address & continue to payment"}
+                  </button>
+                </div>
+              </form>
+            ) : (
+              <>
+                <article className="buyer-checkout-saved-address">
+                  <span className="buyer-checkout-address-icon" aria-hidden="true">⌖</span>
+                  <div>
+                    <strong>Saved delivery address</strong>
+                    <p>{profileAddress}</p>
+                  </div>
+                  <span className="buyer-checkout-saved-badge">On file</span>
+                </article>
+                <div className="buyer-checkout-summary">
+                  <span>{cart.items.length} {cart.items.length === 1 ? "item" : "items"}</span>
+                  <strong>{money(cart.totalAmount)}</strong>
+                </div>
+                {checkoutError && <p className="buyer-profile-error" role="alert">{checkoutError}</p>}
+                <div className="buyer-checkout-actions">
+                  <button type="button" className="buyer-button buyer-button-light" onClick={openCheckoutAddressForm}>Change address</button>
+                  <button type="button" className="buyer-button buyer-button-primary" disabled={checkoutLoading} onClick={() => beginCheckoutPayment(profile)}>
+                    {checkoutLoading ? "Opening secure checkout…" : "Deliver here & pay"}
+                  </button>
+                </div>
+              </>
+            )}
+            {checkoutAddressMode && checkoutError && <p className="buyer-profile-error" role="alert">{checkoutError}</p>}
+          </section>
+        </div>
       )}
 
       {imageViewer && productImages[imageViewer.productId]?.length > 0 && (

@@ -1,0 +1,8 @@
+{
+  "rewrites": [
+    {
+      "source": "/api/:path*",
+      "destination": "https://farmers-app-backend-ten.vercel.app/:path*"
+    }
+  ]
+}

@@ -1,0 +1,9 @@
+target/
+.git/
+.idea/
+*.iml
+.env
+HELP.md
+directory_structure.json
+src/main/resources/scratch.txt
+src/main/resources/promptsIdes.txt

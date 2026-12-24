@@ -33,3 +33,5 @@ build/
 .vscode/
 .properties
 .env
+.env.example
+!.env.example

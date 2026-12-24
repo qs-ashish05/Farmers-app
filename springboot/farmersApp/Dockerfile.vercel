@@ -1,0 +1,26 @@
+# ---------- Stage 1: build ----------
+FROM eclipse-temurin:21-jdk-alpine AS build
+WORKDIR /app
+
+# Keep dependency downloads cached unless the Maven configuration changes.
+COPY .mvn/ .mvn/
+COPY mvnw pom.xml ./
+RUN sed -i 's/\r$//' mvnw && chmod +x mvnw
+RUN ./mvnw -B -q dependency:go-offline
+
+COPY src ./src
+RUN ./mvnw -B -q clean package -DskipTests
+
+# ---------- Stage 2: runtime ----------
+FROM eclipse-temurin:21-jre-alpine
+WORKDIR /app
+
+COPY --from=build /app/target/*.jar app.jar
+
+ENV PORT=80 \
+    SERVER_SHUTDOWN=graceful \
+    SPRING_LIFECYCLE_TIMEOUT_PER_SHUTDOWN_PHASE=20s \
+    JAVA_TOOL_OPTIONS="-XX:+UseSerialGC -XX:MaxRAMPercentage=75 -XX:TieredStopAtLevel=1 -Xss512k"
+
+EXPOSE 80
+ENTRYPOINT ["java", "-jar", "app.jar"]

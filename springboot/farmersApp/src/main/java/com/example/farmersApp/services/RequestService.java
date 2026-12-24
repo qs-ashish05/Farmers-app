@@ -14,12 +14,6 @@ import java.util.Optional;
 @Service
 public class RequestService {
 
-    private static final List<VerificationStatus> BLOCKING_PAN_STATUSES = List.of(
-            VerificationStatus.PENDING,
-            VerificationStatus.VERIFIED,
-            VerificationStatus.APPROVED
-    );
-
     private static final List<VerificationStatus> PENDING_REQUEST_STATUSES = List.of(
             VerificationStatus.PENDING,
             VerificationStatus.VERIFIED
@@ -37,9 +31,21 @@ public class RequestService {
     @Autowired
     private MasterProvisioningService masterProvisioningService;
 
+    @Autowired
+    private DocumentService documentService;
+
     public boolean isUserEmailInUse(String emailId) {
         return requestRepository.existsByEmailIdIgnoreCase(emailId)
                 || masterProvisioningService.isEmailInUse(emailId);
+    }
+
+    public boolean isFarmerEmailInUse(String emailId) {
+        if (emailId == null || emailId.isBlank()) {
+            return false;
+        }
+        return masterProvisioningService.isEmailInUse(emailId)
+                || requestRepository.findByEmailIdIgnoreCase(emailId).stream()
+                .anyMatch(registration -> !canReuseEmail(registration));
     }
 
     public boolean isPanBlocked(String panNumber) {
@@ -47,21 +53,68 @@ public class RequestService {
         if (normalizedPan == null) {
             return false;
         }
-        if (requestRepository.existsByPanNumberIgnoreCaseAndVerificationStatusIn(normalizedPan, BLOCKING_PAN_STATUSES)) {
+        if (appUserRepository.existsByPanNumberIgnoreCase(normalizedPan)) {
             return true;
         }
-        return appUserRepository.existsByPanNumberIgnoreCase(normalizedPan);
+        return requestRepository.findByPanNumberIgnoreCase(normalizedPan).stream()
+                .anyMatch(registration -> registration.getRequesId() == null
+                        || otpService.blocksPanReuse(registration.getRequesId()));
     }
 
     @Transactional(transactionManager = "pg1TransactionManager")
     public Registration saveRegistrationWithOtp(Registration registration, String phoneNumber) {
         registration.setPanNumber(normalizePan(registration.getPanNumber()));
+        if ("FARMER".equalsIgnoreCase(registration.getRole())) {
+            replaceReusableRegistrationsForEmail(registration.getEmailId());
+        }
         Registration savedRegistration = requestRepository.save(registration);
 
         String otp = otpService.generateOtp();
         otpService.saveOtp(savedRegistration.getRequesId(), savedRegistration.getEmailId(), phoneNumber, otp);
 
         return savedRegistration;
+    }
+
+    private void replaceReusableRegistrationsForEmail(String emailId) {
+        if (emailId == null || emailId.isBlank()) {
+            return;
+        }
+        if (masterProvisioningService.isEmailInUse(emailId)) {
+            throw new IllegalStateException("An active account already exists for this email.");
+        }
+
+        List<Registration> existingRegistrations = requestRepository.findByEmailIdIgnoreCase(emailId);
+        for (Registration existing : existingRegistrations) {
+            if (!canReuseEmail(existing)) {
+                throw new IllegalStateException("A verified registration already exists for this email.");
+            }
+        }
+
+        for (Registration existing : existingRegistrations) {
+            Long requestId = existing.getRequesId();
+            if (requestId != null) {
+                otpService.deleteOtp(requestId);
+                documentService.deleteDocumentsByRequestId(String.valueOf(requestId));
+            }
+            requestRepository.delete(existing);
+        }
+        requestRepository.flush();
+    }
+
+    private boolean canReuseEmail(Registration registration) {
+        if (!"FARMER".equalsIgnoreCase(registration.getRole())) {
+            return false;
+        }
+        VerificationStatus status = registration.getVerificationStatus();
+        if (status == VerificationStatus.REJECTED) {
+            return true;
+        }
+        if (registration.getRequesId() == null
+                || status == VerificationStatus.VERIFIED
+                || status == VerificationStatus.APPROVED) {
+            return false;
+        }
+        return !otpService.isVerified(registration.getRequesId());
     }
 
     @Transactional(transactionManager = "pg1TransactionManager")
@@ -105,6 +158,10 @@ public class RequestService {
     public Registration getRegistrationById(Long id) {
         return requestRepository.findById(id)
                 .orElseThrow(() -> new RuntimeException("Registration not found with id: " + id));
+    }
+
+    public Optional<Registration> findRegistrationById(Long id) {
+        return requestRepository.findById(id);
     }
 
     public List<Registration> getAllRegistrations() {

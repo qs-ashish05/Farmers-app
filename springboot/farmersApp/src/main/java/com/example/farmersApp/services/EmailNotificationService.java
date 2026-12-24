@@ -28,7 +28,7 @@ public class EmailNotificationService {
     public boolean sendFarmerOtp(String email, String otp) {
         return submit(Map.of(
                 "subject", "Verification code for the Farmer registration",
-                "email_line_1", "please verify your email id using otp",
+                "email_line_1", "please verify your email id using otp within 1 minute",
                 "email_line_2", otp,
                 "receivers_email", email,
                 "type", "otp",
@@ -38,7 +38,7 @@ public class EmailNotificationService {
     public boolean sendUserOtp(String email, String otp) {
         return submit(Map.of(
                 "subject", "Verification code for your account registration",
-                "email_line_1", "Please verify your email address using this OTP.",
+                "email_line_1", "Please verify your email address using this OTP within 1 minute.",
                 "email_line_2", otp,
                 "receivers_email", email,
                 "type", "otp",

@@ -75,6 +75,11 @@ public class DocumentService {
         });
     }
 
+    public void deleteDocumentsByRequestId(String requestId) {
+        Query query = Query.query(Criteria.where("requestId").is(requestId));
+        mongoTemplate.remove(query, DocumentFile.class);
+    }
+
     private void validateFile(MultipartFile file) {
         if (file == null || file.isEmpty()) {
             throw new IllegalArgumentException("File must not be empty");

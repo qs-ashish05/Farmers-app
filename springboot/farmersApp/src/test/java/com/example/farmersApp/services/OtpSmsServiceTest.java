@@ -40,7 +40,7 @@ class OtpSmsServiceTest {
         verify(snsClient).publish(requestCaptor.capture());
         PublishRequest request = requestCaptor.getValue();
         assertEquals("+14155552671", request.phoneNumber());
-        assertEquals("Your Farmers App verification code is 1234. It expires in 5 minutes.", request.message());
+        assertEquals("Your Farmers App verification code is 1234. It expires in 1 minute.", request.message());
         assertEquals("Transactional", request.messageAttributes().get("AWS.SNS.SMS.SMSType").stringValue());
     }
 

@@ -3,6 +3,7 @@ package com.example.farmersApp.controllers;
 import com.example.farmersApp.dtos.OtpVerificationRequest;
 import com.example.farmersApp.dtos.RegistartionRequest;
 import com.example.farmersApp.dtos.RegistrationResponse;
+import com.example.farmersApp.enums.OtpStatus;
 import com.example.farmersApp.enums.VerificationStatus;
 import com.example.farmersApp.models.Registration;
 import com.example.farmersApp.services.DocumentService;
@@ -21,6 +22,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.util.Map;
+import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -110,6 +112,27 @@ class RequestControllerTest {
     }
 
     @Test
+    void farmerSignupRejectsEmailAlreadyUsedByVerifiedAccount() {
+        String email = "farmer@example.com";
+        String phone = "+15551234567";
+        when(requestService.isFarmerEmailInUse(email)).thenReturn(true);
+
+        RegistartionRequest request = RegistartionRequest.builder()
+                .role("FARMER")
+                .firstName("Farmer")
+                .LastName("Name")
+                .phoneNumber(phone)
+                .emailId(email)
+                .panNumber("ABCDE1234F")
+                .build();
+
+        ResponseEntity<RegistrationResponse> response = requestController.addRequest(request, null, null);
+
+        assertEquals(HttpStatus.CONFLICT, response.getStatusCode());
+        verify(requestService, never()).saveRegistrationWithOtp(any(Registration.class), eq(phone));
+    }
+
+    @Test
     void successfulUserOtpVerificationCreatesAccountAndEmailsCredentials() {
         Registration registration = Registration.builder()
                 .requesId(90L)
@@ -158,6 +181,63 @@ class RequestControllerTest {
         verify(masterProvisioningService, never()).provisionApprovedUser(any());
         verify(requestService, never()).processVerifiedRequest(91L);
         verify(emailNotificationService, never()).sendUserCredentials(any(), any(), any());
+    }
+
+    @Test
+    void farmerCanRegenerateOtpAfterItExpires() {
+        Registration registration = Registration.builder()
+                .requesId(92L)
+                .role("FARMER")
+                .verificationStatus(VerificationStatus.PENDING)
+                .build();
+        when(requestService.findRegistrationById(92L)).thenReturn(Optional.of(registration));
+        when(otpService.regenerateOtp(92L)).thenReturn(com.example.farmersApp.models.Otp.builder()
+                .requestId(92L)
+                .status(OtpStatus.PENDING)
+                .build());
+        when(otpService.sendOtpEmail(92L)).thenReturn(true);
+        when(otpService.sendOtp(92L)).thenReturn(false);
+
+        ResponseEntity<Map<String, Object>> response = requestController.regenerateFarmerOtp(92L);
+
+        assertEquals(HttpStatus.OK, response.getStatusCode());
+        assertTrue(response.getBody().get("message").toString().contains("expires in 1 minute"));
+        verify(otpService).regenerateOtp(92L);
+        verify(otpService).sendOtpEmail(92L);
+        verify(otpService).sendOtp(92L);
+    }
+
+    @Test
+    void nonFarmerCannotRegenerateOtp() {
+        Registration registration = Registration.builder()
+                .requesId(93L)
+                .role("USER")
+                .verificationStatus(VerificationStatus.PENDING)
+                .build();
+        when(requestService.findRegistrationById(93L)).thenReturn(Optional.of(registration));
+
+        ResponseEntity<Map<String, Object>> response = requestController.regenerateFarmerOtp(93L);
+
+        assertEquals(HttpStatus.CONFLICT, response.getStatusCode());
+        verify(otpService, never()).regenerateOtp(93L);
+    }
+
+    @Test
+    void expiredFarmerOtpDoesNotCloseRegistrationBeforeRegeneration() {
+        Registration registration = Registration.builder()
+                .requesId(94L)
+                .role("FARMER")
+                .verificationStatus(VerificationStatus.PENDING)
+                .build();
+        when(otpService.verifyOtp(94L, "5832"))
+                .thenReturn(new OtpService.OtpVerificationResult(false, "OTP has expired. Please request a new OTP."));
+        when(requestService.getRegistrationById(94L)).thenReturn(registration);
+
+        ResponseEntity<Map<String, Object>> response = requestController.verifyOtp(
+                OtpVerificationRequest.builder().requestId(94L).otp("5832").build());
+
+        assertEquals(HttpStatus.UNAUTHORIZED, response.getStatusCode());
+        verify(requestService, never()).markRequestAsFailed(94L);
     }
 
     @Test

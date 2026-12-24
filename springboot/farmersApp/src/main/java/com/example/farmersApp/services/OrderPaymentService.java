@@ -13,6 +13,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.server.ResponseStatusException;
 
+import java.time.ZoneId;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
@@ -53,7 +54,8 @@ public class OrderPaymentService {
                     reservation.paymentAttemptId(), buyerUserId, gatewayOrder.id());
             return new PaymentCheckoutResponse(
                     reservation.paymentAttemptId(), gatewayResponse.key(), gatewayOrder.id(),
-                    expectedPaise, gatewayOrder.currency(), reservation.expiresAt(), reservation.orders());
+                    expectedPaise, gatewayOrder.currency(),
+                    reservation.expiresAt().atZone(ZoneId.systemDefault()).toInstant(), reservation.orders());
         } catch (RuntimeException exception) {
             try {
                 customerOrderService.failPaymentInitiation(reservation.paymentAttemptId(), buyerUserId);

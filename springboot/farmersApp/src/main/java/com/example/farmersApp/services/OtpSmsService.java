@@ -64,7 +64,7 @@ public class OtpSmsService {
 
         snsClientProvider.getObject().publish(PublishRequest.builder()
                 .phoneNumber(phoneNumber)
-                .message("Your Farmers App verification code is " + otp + ". It expires in 5 minutes.")
+                .message("Your Farmers App verification code is " + otp + ". It expires in 1 minute.")
                 .messageAttributes(messageAttributes)
                 .build());
         return true;

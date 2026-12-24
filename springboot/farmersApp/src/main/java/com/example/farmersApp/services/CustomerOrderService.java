@@ -306,7 +306,10 @@ public class CustomerOrderService {
             throw new ResponseStatusException(HttpStatus.FORBIDDEN, "You can only view your own farmer sales.");
         }
         AppUser farmer = requireUser(farmerUserId, Roles.FARMER);
-        List<CustomerOrder> orders = customerOrderRepository.findAllBySellerUserIdOrderByCreatedAtDesc(farmerUserId);
+        List<CustomerOrder> orders = customerOrderRepository.findAllBySellerUserIdOrderByCreatedAtDesc(farmerUserId)
+                .stream()
+                .filter(order -> order.getPaymentStatus() == PaymentStatus.PAID)
+                .toList();
         if (orders.isEmpty()) {
             return List.of();
         }

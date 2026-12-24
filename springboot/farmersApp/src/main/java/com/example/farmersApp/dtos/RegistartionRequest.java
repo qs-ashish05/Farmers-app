@@ -28,6 +28,8 @@ public class RegistartionRequest {
     private String adrcLine2;
     @JsonAlias("State")
     private String state;
+    @JsonAlias("District")
+    private String district;
     @JsonAlias("City")
     private String city;
     @JsonAlias("Pincode")
@@ -56,6 +58,7 @@ public class RegistartionRequest {
                 .adrcLine1(this.adrcLine1)
                 .adrcLine2(this.adrcLine2)
                 .state(this.state)
+                .district(this.district)
                 .city(this.city)
                 .pincode(this.pincode)
                 .phoneNumber(this.phoneNumber)

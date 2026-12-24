@@ -20,10 +20,12 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -48,8 +50,9 @@ class OrderPaymentServiceTest {
 
     @Test
     void createsGatewayOrderForServerCalculatedReservationAmount() {
+        LocalDateTime expiresAt = LocalDateTime.now().plusMinutes(10);
         PaymentReservation reservation = new PaymentReservation(
-                17L, new BigDecimal("25.50"), LocalDateTime.now().plusMinutes(10), List.of());
+                17L, new BigDecimal("25.50"), expiresAt, List.of());
         when(customerOrderService.reserveCheckout("buyer-1")).thenReturn(reservation);
         when(razorpayGatewayService.createOrder(new BigDecimal("25.50"))).thenReturn(
                 new GatewayCreateOrderResponse(true, "rzp_test_public", new GatewayOrder("order_17", 2550L, "INR", "created"), null));
@@ -59,6 +62,9 @@ class OrderPaymentServiceTest {
         assertEquals(17L, response.paymentAttemptId());
         assertEquals(2550L, response.amount());
         assertEquals("order_17", response.razorpayOrderId());
+        assertEquals(expiresAt.atZone(ZoneId.systemDefault()).toInstant(), response.expiresAt());
+        assertTrue(response.expiresAt().toString().endsWith("Z"),
+                "Checkout expiration must be an unambiguous UTC timestamp.");
         verify(customerOrderService).attachRazorpayOrder(17L, "buyer-1", "order_17");
     }
 

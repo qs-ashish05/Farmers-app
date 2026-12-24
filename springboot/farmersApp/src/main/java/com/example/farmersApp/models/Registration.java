@@ -32,6 +32,7 @@ public class Registration {
     private String adrcLine1;
     private String adrcLine2;
     private String state;
+    private String district;
     private String city;
     private String pincode;
 

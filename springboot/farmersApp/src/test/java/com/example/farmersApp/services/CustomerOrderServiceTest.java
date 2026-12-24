@@ -150,33 +150,31 @@ class CustomerOrderServiceTest {
     }
 
     @Test
-    void farmerSalesSupportManualOrdersWithoutPaymentAttempt() {
+    void farmerSalesOnlyIncludePaidOrders() {
         AppUser farmer = AppUser.builder()
                 .userId("farmer-2")
                 .role(Roles.FARMER)
                 .isActive(true)
                 .build();
-        CustomerOrder order = CustomerOrder.builder()
-                .id(901L)
-                .buyerUserId("buyer-1")
-                .sellerUserId("farmer-2")
-                .paymentStatus(PaymentStatus.PENDING_MANUAL)
-                .totalAmount(new BigDecimal("25.00"))
-                .build();
+        List<CustomerOrder> orders = List.of(
+                orderWithPaymentStatus(901L, PaymentStatus.PAID),
+                orderWithPaymentStatus(902L, PaymentStatus.PENDING),
+                orderWithPaymentStatus(903L, PaymentStatus.PENDING_MANUAL),
+                orderWithPaymentStatus(904L, PaymentStatus.FAILED),
+                orderWithPaymentStatus(905L, PaymentStatus.EXPIRED));
         when(appUserRepository.findById("farmer-2")).thenReturn(Optional.of(farmer));
         when(appUserRepository.findAllById(List.of("buyer-1"))).thenReturn(List.of(buyer()));
         when(customerOrderRepository.findAllBySellerUserIdOrderByCreatedAtDesc("farmer-2"))
-                .thenReturn(List.of(order));
+                .thenReturn(orders);
         when(contactDetailsRepository.findAllById(any())).thenReturn(List.of());
-        when(customerOrderItemRepository.findAllByOrderIdInOrderByOrderIdAscIdAsc(List.of(901L)))
+        when(customerOrderItemRepository.findAllByOrderIdInOrderByOrderIdAscIdAsc(any()))
                 .thenReturn(List.of());
 
         var response = customerOrderService.getFarmerSales("farmer-2", "farmer-2");
 
         assertEquals(1, response.size());
-        assertEquals(new BigDecimal("25.00"), response.get(0).orderAmount());
-        assertNull(response.get(0).checkoutAmount());
-        assertNull(response.get(0).razorpayOrderId());
+        assertEquals(901L, response.get(0).orderId());
+        assertEquals(PaymentStatus.PAID, response.get(0).paymentStatus());
         verify(paymentAttemptRepository, never()).findAllById(any());
     }
 
@@ -516,6 +514,16 @@ class CustomerOrderServiceTest {
         assertEquals(OrderStatus.CANCELLED, response.status());
         assertEquals(new BigDecimal("5.000"), product.getQuantity());
         verify(productRepository).saveAll(any(Iterable.class));
+    }
+
+    private CustomerOrder orderWithPaymentStatus(Long orderId, PaymentStatus paymentStatus) {
+        return CustomerOrder.builder()
+                .id(orderId)
+                .buyerUserId("buyer-1")
+                .sellerUserId("farmer-2")
+                .paymentStatus(paymentStatus)
+                .totalAmount(new BigDecimal("25.00"))
+                .build();
     }
 
     private AppUser buyer() {

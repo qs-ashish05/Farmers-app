@@ -1,6 +1,6 @@
 package com.example.farmersApp.dtos;
 
-import java.time.LocalDateTime;
+import java.time.Instant;
 import java.util.List;
 
 public record PaymentCheckoutResponse(
@@ -9,6 +9,6 @@ public record PaymentCheckoutResponse(
         String razorpayOrderId,
         long amount,
         String currency,
-        LocalDateTime expiresAt,
+        Instant expiresAt,
         List<CustomerOrderResponse> orders) {
 }

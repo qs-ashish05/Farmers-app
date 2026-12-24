@@ -13,6 +13,8 @@ public interface RequestRepository extends JpaRepository<Registration, Long> {
 
     List<Registration> findByPanNumberIgnoreCase(String panNumber);
 
+    List<Registration> findByEmailIdIgnoreCase(String emailId);
+
     boolean existsByEmailIdIgnoreCase(String emailId);
 
     Optional<Registration> findFirstByPanNumberIgnoreCaseOrderByRequesIdDesc(String panNumber);

@@ -46,7 +46,7 @@ class EmailNotificationServiceTest {
                 .andExpect(content().json("""
                         {
                           "subject": "Verification code for the Farmer registration",
-                          "email_line_1": "please verify your email id using otp",
+                          "email_line_1": "please verify your email id using otp within 1 minute",
                           "email_line_2": "5832",
                           "receivers_email": "farmer@example.com",
                           "type": "otp",
@@ -71,7 +71,7 @@ class EmailNotificationServiceTest {
                 .andExpect(content().json("""
                         {
                           "subject": "Verification code for your account registration",
-                          "email_line_1": "Please verify your email address using this OTP.",
+                          "email_line_1": "Please verify your email address using this OTP within 1 minute.",
                           "email_line_2": "6941",
                           "receivers_email": "buyer@example.com",
                           "type": "otp",

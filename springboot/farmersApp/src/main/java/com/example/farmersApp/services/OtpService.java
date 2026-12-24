@@ -24,7 +24,7 @@ public class OtpService {
     private EmailNotificationService emailNotificationService;
 
     private static final SecureRandom secureRandom = new SecureRandom();
-    private static final int OTP_EXPIRY_MINUTES = 5;
+    private static final int OTP_EXPIRY_MINUTES = 1;
     private static final int MAX_ATTEMPTS = 5;
 
     public String generateOtp() {
@@ -61,6 +61,30 @@ public class OtpService {
                 .verified(false)
                 .status(OtpStatus.PENDING)
                 .build();
+        return otpRepository.save(otpRecord);
+    }
+
+    public Otp regenerateOtp(Long requestId) {
+        Otp otpRecord = otpRepository.findByRequestId(requestId)
+                .orElseThrow(() -> new IllegalStateException("No OTP record found for request ID: " + requestId));
+        if (otpRecord.isVerified() || otpRecord.getStatus() == OtpStatus.VERIFIED) {
+            throw new IllegalStateException("A verified OTP cannot be regenerated.");
+        }
+
+        LocalDateTime now = LocalDateTime.now();
+        if (otpRecord.getExpiresAt() == null || now.isBefore(otpRecord.getExpiresAt())) {
+            throw new IllegalStateException("The current OTP has not expired yet. Please wait until it expires.");
+        }
+        if (otpRecord.getStatus() != OtpStatus.PENDING && otpRecord.getStatus() != OtpStatus.EXPIRED) {
+            throw new IllegalStateException("A new OTP cannot be generated for this request.");
+        }
+
+        otpRecord.setOtp(generateOtp());
+        otpRecord.setCreatedAt(now);
+        otpRecord.setExpiresAt(now.plusMinutes(OTP_EXPIRY_MINUTES));
+        otpRecord.setAttempts(0);
+        otpRecord.setVerified(false);
+        otpRecord.setStatus(OtpStatus.PENDING);
         return otpRepository.save(otpRecord);
     }
 
@@ -103,7 +127,7 @@ public class OtpService {
         }
 
         // Check if OTP has expired
-        if (LocalDateTime.now().isAfter(otpRecord.getExpiresAt())) {
+        if (!LocalDateTime.now().isBefore(otpRecord.getExpiresAt())) {
             otpRecord.setStatus(OtpStatus.EXPIRED);
             otpRepository.save(otpRecord);
             return new OtpVerificationResult(false, "OTP has expired. Please request a new OTP.");
@@ -138,6 +162,19 @@ public class OtpService {
         return otpRepository.findByRequestId(requestId)
                 .map(otp -> otp.isVerified() || otp.getStatus() == OtpStatus.VERIFIED)
                 .orElse(false);
+    }
+
+    public void deleteOtp(Long requestId) {
+        otpRepository.deleteByRequestId(requestId);
+    }
+
+    public boolean blocksPanReuse(Long requestId) {
+        return otpRepository.findByRequestId(requestId)
+                .map(otp -> otp.isVerified()
+                        || otp.getStatus() == OtpStatus.VERIFIED
+                        || otp.getExpiresAt() == null
+                        || LocalDateTime.now().isBefore(otp.getExpiresAt()))
+                .orElse(true);
     }
 
     // Inner class for verification result

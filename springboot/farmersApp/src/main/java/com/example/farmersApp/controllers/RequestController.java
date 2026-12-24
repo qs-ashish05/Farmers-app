@@ -4,6 +4,7 @@ import com.example.farmersApp.dtos.OtpVerificationRequest;
 import com.example.farmersApp.dtos.RegistartionRequest;
 import com.example.farmersApp.dtos.RegistrationResponse;
 import com.example.farmersApp.dtos.RequestStatusResponse;
+import com.example.farmersApp.enums.VerificationStatus;
 import com.example.farmersApp.models.Registration;
 import com.example.farmersApp.services.DocumentService;
 import com.example.farmersApp.services.EmailNotificationService;
@@ -78,11 +79,15 @@ public class RequestController {
                     || isBlank(registartionRequest.getPincode())) {
                 return badRequest("Address Line 1, State, City, and Pincode are required for User registration.");
             }
-            if (requestService.isUserEmailInUse(registartionRequest.getEmailId())) {
-                return new ResponseEntity<>(RegistrationResponse.builder()
-                        .message("An account or registration already exists for this email.")
-                        .build(), HttpStatus.CONFLICT);
-            }
+        }
+
+        boolean emailInUse = userRole
+                ? requestService.isUserEmailInUse(registartionRequest.getEmailId())
+                : requestService.isFarmerEmailInUse(registartionRequest.getEmailId());
+        if (!isBlank(registartionRequest.getEmailId()) && emailInUse) {
+            return new ResponseEntity<>(RegistrationResponse.builder()
+                    .message("An active account or OTP-verified registration already exists for this email.")
+                    .build(), HttpStatus.CONFLICT);
         }
 
         if (isBlank(registartionRequest.getPhoneNumber())) {
@@ -157,7 +162,14 @@ public class RequestController {
         }
 
         String phoneNumber = registartionRequest.getPhoneNumber();
-        Registration savedRegistration = requestService.saveRegistrationWithOtp(regReq, phoneNumber);
+        Registration savedRegistration;
+        try {
+            savedRegistration = requestService.saveRegistrationWithOtp(regReq, phoneNumber);
+        } catch (IllegalStateException exception) {
+            return new ResponseEntity<>(RegistrationResponse.builder()
+                    .message(exception.getMessage())
+                    .build(), HttpStatus.CONFLICT);
+        }
 
         // Update document references in MongoDB with the actual request ID
         if (registartionRequest.getPanDocumentId() != null) {
@@ -238,9 +250,13 @@ public class RequestController {
             response.put("success", false);
             response.put("message", result.getMessage());
 
-            // Check if OTP is expired or max attempts exceeded
-            if (result.getMessage().contains("expired") || result.getMessage().contains("exceeded")) {
+            if (result.getMessage().contains("exceeded")) {
                 requestService.markRequestAsFailed(verificationRequest.getRequestId());
+            } else if (result.getMessage().contains("expired")) {
+                Registration registration = requestService.getRegistrationById(verificationRequest.getRequestId());
+                if (!"FARMER".equalsIgnoreCase(registration.getRole())) {
+                    requestService.markRequestAsFailed(verificationRequest.getRequestId());
+                }
             }
 
             return new ResponseEntity<>(response, HttpStatus.UNAUTHORIZED);
@@ -271,6 +287,49 @@ public class RequestController {
                 : "Credentials email delivery was not confirmed; please contact support.")
                 : "OTP verified successfully. Request has been processed.");
         response.put("registration", processedRegistration);
+        return new ResponseEntity<>(response, HttpStatus.OK);
+    }
+
+    @PostMapping("/request/{requestId}/regenerate-otp")
+    public ResponseEntity<Map<String, Object>> regenerateFarmerOtp(@PathVariable Long requestId) {
+        Map<String, Object> response = new HashMap<>();
+        Registration registration = requestService.findRegistrationById(requestId).orElse(null);
+        if (registration == null) {
+            response.put("success", false);
+            response.put("message", "Registration request not found.");
+            return new ResponseEntity<>(response, HttpStatus.NOT_FOUND);
+        }
+        if (!"FARMER".equalsIgnoreCase(registration.getRole())
+                || registration.getVerificationStatus() != VerificationStatus.PENDING) {
+            response.put("success", false);
+            response.put("message", "OTP can only be regenerated for a pending farmer registration.");
+            return new ResponseEntity<>(response, HttpStatus.CONFLICT);
+        }
+
+        try {
+            otpService.regenerateOtp(requestId);
+        } catch (IllegalStateException exception) {
+            response.put("success", false);
+            response.put("message", exception.getMessage());
+            return new ResponseEntity<>(response, HttpStatus.CONFLICT);
+        }
+
+        boolean otpEmailSent = otpService.sendOtpEmail(requestId);
+        boolean otpSmsSent = false;
+        try {
+            otpSmsSent = otpService.sendOtp(requestId);
+        } catch (SdkException exception) {
+            LOGGER.log(Level.WARNING, "A regenerated farmer OTP was saved, but AWS could not accept the SMS.", exception);
+        }
+
+        response.put("success", true);
+        response.put("message", otpEmailSent && otpSmsSent
+                ? "A new OTP was sent by email and submitted to SMS. It expires in 1 minute."
+                : otpEmailSent
+                ? "A new OTP was emailed. SMS delivery is disabled or was not confirmed. It expires in 1 minute."
+                : otpSmsSent
+                ? "A new OTP was submitted to SMS, but email delivery was not confirmed. It expires in 1 minute."
+                : "A new OTP was generated, but delivery was not confirmed. It expires in 1 minute.");
         return new ResponseEntity<>(response, HttpStatus.OK);
     }
 
